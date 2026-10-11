@@ -8,6 +8,10 @@ import org.cytoscape.work.FinishStatus;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.TaskObserver;
 
+/**
+ * A species known to STRING.  The list is loaded once at startup, in the
+ * background, using the stringApp "string list species" command.
+ */
 public class Species implements Comparable<Species> {
 	private static List<Species> allSpecies;
 	private int taxon_id;
@@ -31,16 +35,26 @@ public class Species implements Comparable<Species> {
 		return this.toString().compareTo(t.toString());
 	}
 
-  public static Species getSpecies(String species) {
-    for (Species sp: allSpecies) {
-      if (sp.getName().equals(species))
-        return sp;
-    }
-    return null;
-  }
+	/**
+	 * @param species the abbreviated species name
+	 * @return the matching species, or null
+	 */
+	public static Species getSpecies(String species) {
+		for (Species sp: allSpecies) {
+			if (sp.getName().equals(species))
+				return sp;
+		}
+		return null;
+	}
 
 	public static List<Species> getSpecies() { return allSpecies; }
 
+	/**
+	 * Load the species list in a background thread.  The thread waits until the
+	 * stringApp command is available.
+	 *
+	 * @param manager the scNetViz manager
+	 */
 	public static void loadSpecies(final ScNVManager manager) {
 		LoadSpecies ls = new LoadSpecies(manager);
 		Thread t = new Thread(ls);
@@ -49,8 +63,8 @@ public class Species implements Comparable<Species> {
 
 	static class LoadSpecies implements Runnable, TaskObserver {
 		final ScNVManager manager;
-		LoadSpecies(final ScNVManager manager) { 
-			this.manager = manager; 
+		LoadSpecies(final ScNVManager manager) {
+			this.manager = manager;
 		}
 
 		@Override

@@ -2,7 +2,7 @@ package edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE;
 
 /*
  *
- * This Java port of Barnes Hut t-SNE is Copyright (c) Leif Jonsson 2016 and 
+ * This Java port of Barnes Hut t-SNE is Copyright (c) Leif Jonsson 2016 and
  * Copyright (c) 2014, Laurens van der Maaten (Delft University of Technology)
  * All rights reserved.
  *

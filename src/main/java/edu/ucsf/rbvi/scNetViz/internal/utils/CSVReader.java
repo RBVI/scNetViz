@@ -15,20 +15,36 @@ import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
-import org.apache.http.util.EntityUtils;
 
-import org.cytoscape.application.CyUserLog;
 import org.cytoscape.work.TaskMonitor;
 
+/**
+ * Reads simple delimited text tables.  The delimiter (tab or comma) is detected
+ * from the first line that contains one, and is then used for the rest of the input.
+ */
 public class CSVReader {
 	public static String delimiter = null;
 
-	public static List<String[]> readCSV(TaskMonitor taskMonitor, String name) 
+	/**
+	 * Read a delimited file.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param name the file name
+	 * @return one String array per line
+	 */
+	public static List<String[]> readCSV(TaskMonitor taskMonitor, String name)
 	                                     throws IOException, FileNotFoundException {
 		return readCSV(taskMonitor, new File(name));
 	}
 
-	public static List<String[]> readCSV(TaskMonitor taskMonitor, File name) 
+	/**
+	 * Read a delimited file.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param name the file
+	 * @return one String array per line
+	 */
+	public static List<String[]> readCSV(TaskMonitor taskMonitor, File name)
 	                                     throws IOException, FileNotFoundException {
 		LogUtils.log(taskMonitor, TaskMonitor.Level.INFO, "Reading CSV file '"+name.toString()+"'");
 
@@ -37,31 +53,52 @@ public class CSVReader {
 		return readCSV(taskMonitor, input, 0);
 	}
 
-	public static List<String[]> readCSV(TaskMonitor taskMonitor, InputStream stream, String name) 
+	/**
+	 * Read delimited text from a stream.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param stream the input
+	 * @param name name of the input, for messages
+	 * @return one String array per line
+	 */
+	public static List<String[]> readCSV(TaskMonitor taskMonitor, InputStream stream, String name)
 	                                     throws IOException {
 		return readCSV(taskMonitor, stream, name, 0);
 	}
 
-	public static List<String[]> readCSV(TaskMonitor taskMonitor, InputStream stream, String name, int skipLines) 
+	/**
+	 * Read delimited text from a stream, skipping some leading lines.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param stream the input
+	 * @param name name of the input, for messages
+	 * @param skipLines the number of lines to skip at the start
+	 * @return one String array per line
+	 */
+	public static List<String[]> readCSV(TaskMonitor taskMonitor, InputStream stream, String name, int skipLines)
 	                                     throws IOException {
 		LogUtils.log(taskMonitor, TaskMonitor.Level.INFO, "Reading CSV file '"+name.toString()+"'");
 		if (FileUtils.isGzip(name)) {
-			// System.out.println("Creating gzip stream");
 			try {
 			stream = FileUtils.getGzipStream(stream);
 			} catch (Exception e) { e.printStackTrace(); }
-			// System.out.println("- done");
 		}
-		// System.out.println("Creating buffered reader");
 		BufferedReader input = new BufferedReader(new InputStreamReader(stream));
-			// System.out.println("- done");
 		return readCSV(taskMonitor, input, skipLines);
 	}
 
-	public static List<String[]> readCSV(TaskMonitor taskMonitor, BufferedReader input, int skipLines) 
+	/**
+	 * Read delimited text, skipping some leading lines.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param input the input
+	 * @param skipLines the number of lines to skip at the start
+	 * @return one String array per line
+	 */
+	public static List<String[]> readCSV(TaskMonitor taskMonitor, BufferedReader input, int skipLines)
 	                                     throws IOException, FileNotFoundException {
-    // Initialize the delimiter
-    delimiter = null;
+		// Initialize the delimiter
+		delimiter = null;
 		// Read each row
 		List<String[]> rowList = new ArrayList<>();
 		do {
@@ -75,11 +112,18 @@ public class CSVReader {
 		} while (true);
 
 		LogUtils.log(taskMonitor, TaskMonitor.Level.INFO, "Found "+rowList.size()+" rows with "+rowList.get(0).length+" labels each");
-		// System.out.println("readCSV - done");
 		return rowList;
 	}
 
-	public static List<String[]> readCSVFromHTTP(TaskMonitor taskMonitor, 
+	/**
+	 * Fetch and read a delimited table over HTTP.
+	 *
+	 * @param taskMonitor monitor for error messages, may be null
+	 * @param URI a format string for the URL; {@code %s} is replaced by the accession
+	 * @param accession the experiment accession
+	 * @return one String array per line, or null if the fetch failed
+	 */
+	public static List<String[]> readCSVFromHTTP(TaskMonitor taskMonitor,
 	                                             String URI, String accession) {
 		List<String[]> input = null;
 		String fetchString = String.format(URI, accession);
@@ -88,7 +132,7 @@ public class CSVReader {
 			HttpGet httpGet = new HttpGet(fetchString);
 			CloseableHttpResponse response1 = httpclient.execute(httpGet);
 			if (response1.getStatusLine().getStatusCode() != 200) {
-				LogUtils.log(taskMonitor, TaskMonitor.Level.ERROR, 
+				LogUtils.log(taskMonitor, TaskMonitor.Level.ERROR,
 				    "Error return from '"+fetchString+"': "+response1.getStatusLine());
 				return null;
 			}
@@ -104,7 +148,7 @@ public class CSVReader {
 				response1.close();
 			}
 		} catch (Exception e) {
-			LogUtils.log(taskMonitor, TaskMonitor.Level.ERROR, 
+			LogUtils.log(taskMonitor, TaskMonitor.Level.ERROR,
 			    "Error attempting to fetch '"+fetchString+"': "+e.getMessage());
 		}
 		return input;
@@ -113,10 +157,17 @@ public class CSVReader {
 	private static String[] readRow(BufferedReader input) throws IOException {
 		String row = input.readLine();
 		if (row == null) return null;
-    String[] tokens = smartSplit(row);
+		String[] tokens = smartSplit(row);
 		return tokens;
 	}
 
+	/**
+	 * Split a line on the current delimiter.  If no delimiter has been chosen yet,
+	 * try tab and then comma, and keep the first one that splits the line.
+	 *
+	 * @param input the line to split
+	 * @return the fields
+	 */
 	public static String[] smartSplit(String input) {
 		String[] splitString;
 		if (delimiter != null)
@@ -130,7 +181,6 @@ public class CSVReader {
 				if (splitString.length == 1) {
 					delimiter = null;
 					return splitString;
-					// throw new RuntimeException("Only tabs and commas are supported delimiters");
 				}
 			}
 		}

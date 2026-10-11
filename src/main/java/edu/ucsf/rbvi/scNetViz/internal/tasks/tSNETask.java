@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ContainsTunables;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.ProvidesTitle;
@@ -14,7 +13,6 @@ import org.cytoscape.work.TaskMonitor;
 import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
 
-import edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE.BHTSne;
 import edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE.FastTSne;
 import edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE.MatrixOps;
 import edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE.ParallelBHTsne;
@@ -24,7 +22,12 @@ import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
-
+/**
+ * Computes a t-SNE embedding of the cells locally, using the Barnes-Hut t-SNE
+ * implementation in {@code algorithms.tSNE} ("scnetviz calculate tSNE").  The
+ * matrix is filtered, optionally log-normalized and scaled, reduced to the
+ * highly variable genes, and then embedded.
+ */
 // TODO: Consider random subsampling?
 // TODO: Expose filter criteria
 public class tSNETask extends AbstractEmbeddingTask implements ObservableTask {
@@ -37,14 +40,13 @@ public class tSNETask extends AbstractEmbeddingTask implements ObservableTask {
 
 	@ContainsTunables
 	public tSNEContext context = null;
-	private DoubleMatrix matrix; 
+	private DoubleMatrix matrix;
 
 	private Experiment experiment;
-		
+
 	public tSNETask(final ScNVManager manager) {
 		super(manager);
 		this.context = new tSNEContext();
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		matrix = null;
 	}
@@ -60,7 +62,7 @@ public class tSNETask extends AbstractEmbeddingTask implements ObservableTask {
 
 	@ProvidesTitle
 	public String getName() { return NAME; }
-	
+
 	public void run(TaskMonitor monitor) {
 		monitor.setTitle(NAME);
 		monitor.setStatusMessage("Running " + NAME);
@@ -75,61 +77,39 @@ public class tSNETask extends AbstractEmbeddingTask implements ObservableTask {
 			matrix = (DoubleMatrix)experiment.getMatrix();
 		}
 
-
-		// System.out.println("Getting matrix");
 		List<String> rowLabels = new ArrayList<String>(matrix.getRowLabels(0));
 		List<String> colLabels = new ArrayList<String>(matrix.getColLabels(0));
 		// get sparse primitive matrix instead?
 		double[][] Xin = matrix.getDoubleMatrix(0.0, false, true);
-		// MatrixOps.debug("/tmp/originalMatrix", MatrixOps.doubleArrayToPrintString(matrix.getRowLabels(), Xin, false));
 
 		long start = System.currentTimeMillis();
-		
+
 		// TODO: Expose filter criteria
 		Xin = MatrixOps.reduceMatrix(Xin, rowLabels, colLabels, 100, 1);
 
-		// System.out.println("New size = "+Xin.length+"X"+Xin[0].length);
-		// MatrixOps.debug("/tmp/reducedMatrix", MatrixOps.doubleArrayToPrintString(rowLabels, Xin, false));
-		
 		if (context.cancelled) return;
 
 		// Scale the data if we're supposed to
 		if (context.logNormalize()) {
-			// System.out.println("Normalizing matrix");
 			Xin = MatrixOps.logNormalize(Xin, 10000);
-			// MatrixOps.debug("/tmp/normalizedMatrix", MatrixOps.doubleArrayToPrintString(rowLabels, Xin, false));
 		}
 
 		if (context.cancelled) return;
 
 		if (context.centerAndScale()) {
-			// System.out.println("Scaling matrix");
 			Xin = MatrixOps.centerAndScale(Xin);
-			// MatrixOps.debug("/tmp/scaledMatrix", MatrixOps.doubleArrayToPrintString(rowLabels, Xin, false));
 		}
 
 		if (context.cancelled) return;
 
-		// if (context.findVariableGenes()) {
-		// System.out.println("Getting variable genes");
 		BitSet variableGenes = new BitSet(Xin.length);
 		Xin = MatrixOps.findVariableGenes(Xin, 0.0125, 3, 0.5, 20, variableGenes, rowLabels);
-		// System.out.println("Xin["+Xin.length+"]["+Xin[0].length+"]");
-		/*
-		for (int row = 0; row < Xin.length; row++) {
-			if (variableGenes.get(row)) {
-				System.out.println("Variable gene = "+rowLabels.get(row));
-			}
-		}
-		*/
-		// }
 
 		if (context.cancelled) return;
 
 		// Get the transposed matrix
 		// Write the transposed matrix out
 		Xin = matrixOps.transpose(Xin);
-		// MatrixOps.debug("/tmp/transposedMatrix", MatrixOps.doubleArrayToPrintString(colLabels, Xin, false));
 		context.setXin(Xin);
 
 		if (context.cancelled) return;
@@ -169,7 +149,7 @@ public class tSNETask extends AbstractEmbeddingTask implements ObservableTask {
 			embedding.put(cell, coords);
 		}
 
-    updateCellPlot(experiment, "tSNE");
+		updateCellPlot(experiment, "tSNE");
 		monitor.showMessage(TaskMonitor.Level.INFO, "tSNE complete in "+(System.currentTimeMillis()-start)/1000+" seconds");
 	}
 

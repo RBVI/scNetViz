@@ -1,13 +1,11 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
-import java.util.List;
-
-import javax.swing.table.AbstractTableModel;
-
 import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Table model for an experiment's matrix when the experiment doesn't provide its own.
+ */
 public class DefaultExperimentTableModel extends SortableTableModel {
 	final Experiment experiment;
 	final DoubleMatrix matrix;
@@ -43,8 +41,8 @@ public class DefaultExperimentTableModel extends SortableTableModel {
 	}
 
 	@Override
-	public int getRowCount() { 
-		return matrix.getNRows(); 
+	public int getRowCount() {
+		return matrix.getNRows();
 	}
 
 	@Override
@@ -59,13 +57,12 @@ public class DefaultExperimentTableModel extends SortableTableModel {
 
 	@Override
 	public Object getValueAt(int row, int column) {
-		//System.out.println("getValueAt: "+row+","+column);
 		switch (column) {
 			case 0:
 				return matrix.getRowLabel(row);
 			default:
 				double v;
-			 	if (columnIndex != null)
+				if (columnIndex != null)
 					v	= matrix.getDoubleValue(row, columnIndex[column]);
 				else
 					v	= matrix.getDoubleValue(row, column);

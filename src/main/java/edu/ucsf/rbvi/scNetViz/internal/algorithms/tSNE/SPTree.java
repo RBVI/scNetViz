@@ -7,21 +7,21 @@ public class SPTree {
 
 	  // Fixed constants
     final static int QT_NODE_CAPACITY = 1;
-        
+
 	protected SPTree parent;
 	protected int dimension;
 	protected boolean is_leaf;
 	protected int size;
 	protected int cum_size;
-	
+
 	 // Axis-aligned bounding box stored as a center with half-dimensions to represent the boundaries of this quad tree
     Cell boundary;
-    
+
     // Indices in this space-partitioning tree node, corresponding center-of-mass, and list of all children
     double[] data;
     double[] center_of_mass;
     int [] index = new int[QT_NODE_CAPACITY];
-    
+
     // Children
     SPTree [] children;
     int no_children;
@@ -30,8 +30,8 @@ public class SPTree {
 		// Compute mean, width, and height of current map (boundaries of SPTree)
 		int nD = 0;
 		double [] mean_Y = new double [D];
-		double []  min_Y = new double [D]; 
-		double []  max_Y = new double [D]; 
+		double []  min_Y = new double [D];
+		double []  max_Y = new double [D];
 		for(int d = 0; d < D; d++)  {
 			min_Y[d] = Double.POSITIVE_INFINITY;
 			max_Y[d] = Double.NEGATIVE_INFINITY;
@@ -76,7 +76,7 @@ public class SPTree {
 		children = getTreeArray(no_children);
 		for(int i = 0; i < no_children; i++) children[i] = null;
 	}
-	
+
 	// Constructor for SPTree with particular size and parent -- build the tree, too!
 	SPTree(int D, double [] inp_data, int N, double [] inp_corner, double [] inp_width)
 	{
@@ -84,19 +84,16 @@ public class SPTree {
 		fill(N);
 	}
 
-
 	// Constructor for SPTree with particular size (do not fill the tree)
 	SPTree(int D, double [] inp_data, double [] inp_corner, double [] inp_width)
 	{
 		init(null, D, inp_data, inp_corner, inp_width);
 	}
 
-
 	// Constructor for SPTree with particular size and parent (do not fill tree)
 	SPTree(SPTree inp_parent, int D, double [] inp_data, double [] inp_corner, double [] inp_width) {
 		init(inp_parent, D, inp_data, inp_corner, inp_width);
 	}
-
 
 	// Constructor for SPTree with particular size and parent -- build the tree, too!
 	SPTree(SPTree inp_parent, int D, double [] inp_data, int N, double [] inp_corner, double [] inp_width)
@@ -110,7 +107,6 @@ public class SPTree {
 	{
 		data = inp_data;
 	}
-
 
 	// Get the parent of the current tree
 	SPTree getParent()
@@ -212,7 +208,6 @@ public class SPTree {
 		for(int i = 0; i < N; i++) insert(i);
 	}
 
-
 	// Checks whether the specified tree is correct
 	boolean isCorrect()
 	{
@@ -228,14 +223,11 @@ public class SPTree {
 		else return true;
 	}
 
-
-
 	// Build a list of all indices in SPTree
 	void getAllIndices(int [] indices)
 	{
 		getAllIndices(indices, 0);
 	}
-
 
 	// Build a list of all indices in SPTree
 	int getAllIndices(int [] indices, int loc)
@@ -252,14 +244,12 @@ public class SPTree {
 		return loc;
 	}
 
-
 	int getDepth() {
 		if(is_leaf) return 1;
 		int depth = 0;
 		for(int i = 0; i < no_children; i++) depth = max(depth, children[i].getDepth());
 		return 1 + depth;
 	}
-
 
 	// Compute non-edge forces using Barnes-Hut algorithm
 	double computeNonEdgeForces(int point_index, double theta, double [] neg_f, Object accumulator)
@@ -280,7 +270,7 @@ public class SPTree {
 			D += buff[d] * buff[d];
 			cur_width = boundary.getWidth(d);
 			max_width = (max_width > cur_width) ? max_width : cur_width;
-		} 
+		}
 
 		if(is_leaf || max_width / sqrt(D) < theta) {
 			// Compute and add t-SNE force between point and current node
@@ -298,7 +288,6 @@ public class SPTree {
 		return sum_Q[0];
 	}
 
-
 	// Computes edge forces
 	void computeEdgeForces(int [] row_P, int [] col_P, double [] val_P, int N, double [] pos_f)
 	{
@@ -313,10 +302,10 @@ public class SPTree {
 				// Compute pairwise distance and Q-value
 				D = 1.0;
 				ind2 = col_P[i] * dimension;
-				for(int d = 0; d < dimension; d++) { 
+				for(int d = 0; d < dimension; d++) {
 					buff[d] = data[ind1 + d] - data[ind2 + d];
 					D += buff[d] * buff[d];
-				} 
+				}
 				D = val_P[i] / D;
 
 				// Sum positive force
@@ -326,9 +315,8 @@ public class SPTree {
 		}
 	}
 
-
 	// Print out tree
-	void print() 
+	void print()
 	{
 		if(cum_size == 0) {
 			System.out.printf("Empty node\n");
@@ -343,7 +331,7 @@ public class SPTree {
 				System.out.printf(" (index = %d)", index[i]);
 				if(i < size - 1) System.out.printf("\n");
 				else System.out.printf("]\n");
-			}        
+			}
 		}
 		else {
 			System.out.printf("Intersection node with center-of-mass = [");
@@ -352,12 +340,12 @@ public class SPTree {
 			for(int i = 0; i < no_children; i++) children[i].print();
 		}
 	}
-	
-	class Cell {		
+
+	class Cell {
 		int dimension;
 		double [] corner;
 		double [] width;
-		    
+
 		// Constructs cell
 		Cell(int inp_dimension) {
 			dimension = inp_dimension;

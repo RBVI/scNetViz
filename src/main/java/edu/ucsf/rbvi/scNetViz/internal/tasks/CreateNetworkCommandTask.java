@@ -1,34 +1,24 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
 import org.cytoscape.event.CyEventHelper;
 import org.cytoscape.model.CyNetwork;
-import org.cytoscape.view.model.CyNetworkView;
 import org.cytoscape.view.vizmap.VisualStyle;
 import org.cytoscape.work.AbstractTask;
-import org.cytoscape.work.FinishStatus;
-import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.TaskMonitor;
-import org.cytoscape.work.TaskObserver;
 import org.cytoscape.work.Tunable;
-import org.cytoscape.work.json.JSONResult;
 import org.cytoscape.work.util.ListSingleSelection;
 
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
-import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
 // Tunable to choose experiment?
 
+/**
+ * Task behind "scnetviz create network": creates networks for an experiment's
+ * differential expression results using {@link CreateNetworkTask}.
+ */
 public class CreateNetworkCommandTask extends AbstractTask {
 	final ScNVManager manager;
 	final CyEventHelper cyEventHelper;
@@ -68,7 +58,7 @@ public class CreateNetworkCommandTask extends AbstractTask {
 		if (accession != null) {
 			diffExp = accession.getSelectedValue().getDiffExp();
 			if (diffExp == null) {
-				monitor.showMessage(TaskMonitor.Level.ERROR, 
+				monitor.showMessage(TaskMonitor.Level.ERROR,
 				                    "No differential expression has been calculated for "+accession.getSelectedValue());
 				return;
 			}

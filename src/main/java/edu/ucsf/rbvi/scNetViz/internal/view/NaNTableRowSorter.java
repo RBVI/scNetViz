@@ -1,11 +1,9 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
-import java.awt.Component;
 import java.text.DecimalFormat;
 import java.util.Arrays;
 import java.util.Comparator;
 
-import javax.swing.SwingConstants;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
@@ -13,6 +11,11 @@ import edu.ucsf.rbvi.scNetViz.internal.api.MyDouble;
 import edu.ucsf.rbvi.scNetViz.internal.api.PercentDouble;
 import edu.ucsf.rbvi.scNetViz.internal.api.PValueDouble;
 
+/**
+ * Row sorter that compares the double, percent, and p-value columns
+ * numerically, including when their values are shown as text, where empty
+ * (NaN) cells are kept at the end.
+ */
 public class NaNTableRowSorter extends TableRowSorter<TableModel> {
 	DecimalFormat formatter;
 	TableModel myTableModel;

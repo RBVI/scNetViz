@@ -1,11 +1,13 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
-import java.awt.Component;
 import java.text.DecimalFormat;
 
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 
+/**
+ * Renders p-values in scientific notation; NaN is shown as blank.
+ */
 public class PValueTableCellRenderer extends DefaultTableCellRenderer {
 	DecimalFormat formatter;
 

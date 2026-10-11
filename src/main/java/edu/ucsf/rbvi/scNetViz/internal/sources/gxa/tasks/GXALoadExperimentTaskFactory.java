@@ -6,6 +6,9 @@ import org.cytoscape.work.TaskIterator;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 
+/**
+ * Creates {@link GXALoadExperimentTask}s.
+ */
 public class GXALoadExperimentTaskFactory extends AbstractTaskFactory {
 	final ScNVManager scManager;
 	final GXASource gxaSource;

@@ -1,18 +1,10 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.gxa;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,18 +13,15 @@ import javax.swing.table.TableModel;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
-import org.apache.http.util.EntityUtils;
 import org.apache.log4j.Logger;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskMonitor;
 
 import org.json.simple.JSONObject;
@@ -48,6 +37,11 @@ import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 
+/**
+ * An {@link Experiment} downloaded from the Single Cell Expression Atlas: the
+ * normalized expression matrix plus the cluster ({@link GXACluster}) and
+ * experimental design ({@link GXADesign}) categories.
+ */
 public class GXAExperiment implements Experiment {
 	public static String RESULTS_URL = "https://www.ebi.ac.uk/gxa/sc/experiments/%s/Results";
 	public static String GXA_MTX_URI = "https://www.ebi.ac.uk/gxa/sc/experiment/%s/download/zip?fileType=normalised";
@@ -94,7 +88,7 @@ public class GXAExperiment implements Experiment {
 
 	public List<Category> getCategories() { return categories; }
 
-	public Category getCategory(String categoryName) { 
+	public Category getCategory(String categoryName) {
 		for (Category cat: categories) {
 			if (cat.toString().equals(categoryName))
 				return cat;
@@ -129,12 +123,18 @@ public class GXAExperiment implements Experiment {
 	public DifferentialExpression getDiffExp() { return diffExp; }
 	public void setDiffExp(DifferentialExpression de) { diffExp = de; }
 
-	public TableModel getTableModel() { 
+	public TableModel getTableModel() {
 		if (tableModel == null)
 			tableModel = new GXAExperimentTableModel(scNVManager, this);
 		return tableModel;
 	}
 
+	/**
+	 * Download the expression matrix and register the experiment with the manager.
+	 * Large matrices are read twice: once to size the arrays, then for the data.
+	 *
+	 * @param monitor monitor to report progress to
+	 */
 	public void fetchMTX (final TaskMonitor monitor) {
 		// Get the URI
 		String fetchString = String.format(GXA_MTX_URI, accession);
@@ -142,8 +142,8 @@ public class GXAExperiment implements Experiment {
 		// IMPORTANT!  We need to do a gc here to avoid any pauses later
 		Runtime.getRuntime().gc();
 
-    // Spawn off a thread to cache this accession on the server
-    cacheAccession();
+		// Spawn off a thread to cache this accession on the server
+		cacheAccession();
 
 		// See how many cells we have.  For really large matrices, we want to "peak" first and
 		// preallocate our arrays.
@@ -155,15 +155,11 @@ public class GXAExperiment implements Experiment {
 
 		fetchAccession(monitor, fetchString, false);
 
-		// if (mtx != null)
-		// 	mtx.createCache(source.getName(), accession);
-
 		scNVManager.addExperiment(accession, this);
 
 	}
 
 	private void fetchAccession(TaskMonitor monitor, String fetchString, boolean peak) {
-		// System.out.println("fetchAccession");
 		try {
 			CloseableHttpClient httpclient = HttpClients.createDefault();
 			RequestConfig config = RequestConfig.custom()
@@ -175,12 +171,6 @@ public class GXAExperiment implements Experiment {
 			if (response1.getStatusLine().getStatusCode() != 200) {
 				return;
 			}
-			/*
-			Header[] headers = response1.getAllHeaders();
-			for (Header header: headers) {
-				System.out.println("Key: "+header.getName()+" ,Value: "+header.getValue());
-			}
-			*/
 			HttpEntity entity1 = response1.getEntity();
 
 			try {
@@ -205,11 +195,11 @@ public class GXAExperiment implements Experiment {
 
 					if (name.endsWith(".mtx_cols")) {
 						colTable = CSVReader.readCSV(monitor, zipStream, name);
-						if (mtx != null) 
+						if (mtx != null)
 							mtx.setColumnTable(colTable,0);
 					} else if (name.endsWith(".mtx_rows")) {
 						rowTable = CSVReader.readCSV(monitor, zipStream, name);
-						if (mtx != null) 
+						if (mtx != null)
 							mtx.setRowTable(rowTable, 0);
 					} else if (name.endsWith(".mtx")) {
 						if (mtx == null)
@@ -217,17 +207,6 @@ public class GXAExperiment implements Experiment {
 						mtx.setRowTable(rowTable);
 						mtx.setColumnTable(colTable);
 						mtx.readMTX(monitor, zipStream, name);
-						/*
-						{
-							FileOutputStream outStream = new FileOutputStream("/tmp/"+name);
-							byte[] buffer = new byte[8192];
-							int count = 0;
-							while ((count = zipStream.read(buffer)) >= 0) {
-								outStream.write(buffer, 0, count);
-							}
-							outStream.close();
-						}
-						*/
 					}
 					zipStream.closeEntry();
 				}
@@ -240,21 +219,30 @@ public class GXAExperiment implements Experiment {
 		} catch (Exception e) {}
 	}
 
-
+	/**
+	 * Download the clusters for this experiment.
+	 *
+	 * @param monitor monitor to report progress to
+	 */
 	public void fetchClusters (final TaskMonitor monitor) {
 		categories.set(0,GXACluster.fetchCluster(scNVManager, accession, this, monitor));
 
 		// Sanity check
 	}
 
-  private void cacheAccession() {
+	private void cacheAccession() {
 		new Thread(new CacheExperimentThread()).start();
-  }
+	}
 
 	public void fetchClusters () {
 		new Thread(new FetchClusterThread()).start();
 	}
 
+	/**
+	 * Download the experimental design for this experiment.
+	 *
+	 * @param monitor monitor to report progress to
+	 */
 	public void fetchDesign (final TaskMonitor monitor) {
 		categories.set(1, GXADesign.fetchDesign(scNVManager, accession, this, monitor));
 
@@ -269,6 +257,12 @@ public class GXAExperiment implements Experiment {
 	public void fetchIDF (final TaskMonitor monitor) {
 	}
 
+	/**
+	 * @param uri the URL of a zip file
+	 * @param monitor monitor for error messages
+	 * @return a stream for reading the zip entries
+	 * @throws Exception on a connection error
+	 */
 	public ZipInputStream getZipStream(String uri, TaskMonitor monitor) throws Exception {
 		CloseableHttpClient httpclient = HttpClients.createDefault();
 		HttpGet httpGet = new HttpGet(uri);
@@ -366,13 +360,17 @@ public class GXAExperiment implements Experiment {
 		}
 	}
 
+	/**
+	 * Restore the matrix from files saved in a session.
+	 *
+	 * @param fileMap the session files, by name
+	 * @throws IOException if the files can't be read
+	 */
 	public void loadFromSession(Map<String, File> fileMap) throws IOException {
 		// Find our files
 		String expPrefix = URLEncoder.encode(source.getName()+"."+accession);
 		if (!fileMap.containsKey(expPrefix+".mtx"))
 			throw new FileNotFoundException("File '"+expPrefix+".mtx' doesn't exist");
-
-		File mtxFile = fileMap.get(expPrefix+".mtx");
 
 		if (!fileMap.containsKey(expPrefix+".mtx_rows"))
 			throw new FileNotFoundException("File '"+expPrefix+".mtx_rows' doesn't exist");
@@ -388,7 +386,7 @@ public class GXAExperiment implements Experiment {
 		System.out.println("Reading MTX file");
 		mtx = new MatrixMarket(scNVManager);
 		mtx.readMTX(null, fileMap.get(expPrefix+".mtx"));
-	
+
 		System.out.println("Reading column header file");
 		// Read in our row and column headers
 		colTable = CSVReader.readCSV(null, colFile);
@@ -398,6 +396,14 @@ public class GXAExperiment implements Experiment {
 		scNVManager.addExperiment(accession, this);
 	}
 
+	/**
+	 * Restore a category from files saved in a session.
+	 *
+	 * @param jsonCategory the JSON written by the category
+	 * @param fileMap the session files, by name
+	 * @return the category
+	 * @throws IOException if the files can't be read
+	 */
 	public Category loadCategoryFromSession(JSONObject jsonCategory, Map<String, File> fileMap) throws IOException {
 		// See which category it is
 		String name = (String)jsonCategory.get("name");
@@ -424,6 +430,14 @@ public class GXAExperiment implements Experiment {
 		return null;
 	}
 
+	/**
+	 * Restore differential expression results from files saved in a session.
+	 *
+	 * @param jsonDiffExp the JSON written by the results
+	 * @param fileMap the session files, by name
+	 * @return the results
+	 * @throws IOException if the files can't be read
+	 */
 	public DifferentialExpression loadDiffExpFromSession(JSONObject jsonDiffExp, Map<String, File> fileMap) throws IOException {
 		// Get the file
 		String deFileName = URLEncoder.encode(source.getName()+"."+accession+".diffExp")+".csv";
@@ -441,6 +455,9 @@ public class GXAExperiment implements Experiment {
 		return null;
 	}
 
+	/**
+	 * Background thread that downloads the clusters.
+	 */
 	class FetchClusterThread implements Runnable {
 		@Override
 		public void run() {
@@ -448,6 +465,9 @@ public class GXAExperiment implements Experiment {
 		}
 	}
 
+	/**
+	 * Background thread that downloads the experimental design.
+	 */
 	class FetchDesignThread implements Runnable {
 		@Override
 		public void run() {
@@ -455,25 +475,27 @@ public class GXAExperiment implements Experiment {
 		}
 	}
 
-  // Force the server to cache the experiment for us
+	/**
+	 * Background thread that asks the scNetViz web service to cache this experiment.
+	 */
 	class CacheExperimentThread implements Runnable {
 		@Override
 		public void run() {
-      String fetchString = String.format(SERVICES_URI, accession);
-      try {
-        CloseableHttpClient httpclient = HttpClients.createDefault();
-        RequestConfig config = RequestConfig.custom()
+			String fetchString = String.format(SERVICES_URI, accession);
+			try {
+				CloseableHttpClient httpclient = HttpClients.createDefault();
+				RequestConfig config = RequestConfig.custom()
                 .setSocketTimeout(60*1000)
                 .build();
-        HttpGet httpGet = new HttpGet(fetchString);
-        httpGet.setConfig(config);
-        CloseableHttpResponse response1 = httpclient.execute(httpGet);
-        if (response1.getStatusLine().getStatusCode() == 200) {
-          return;
-        }
+				HttpGet httpGet = new HttpGet(fetchString);
+				httpGet.setConfig(config);
+				CloseableHttpResponse response1 = httpclient.execute(httpGet);
+				if (response1.getStatusLine().getStatusCode() == 200) {
+					return;
+				}
 			} catch (Exception e) {
 				e.printStackTrace();
-      }
+			}
 		}
 	}
 }

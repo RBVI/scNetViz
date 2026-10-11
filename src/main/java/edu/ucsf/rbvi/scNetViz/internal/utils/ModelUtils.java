@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 
@@ -22,7 +21,6 @@ import org.cytoscape.view.model.CyNetworkView;
 import org.cytoscape.view.model.CyNetworkViewManager;
 import org.cytoscape.view.presentation.property.BasicVisualLexicon;
 import org.cytoscape.util.color.Palette;
-import org.cytoscape.util.color.PaletteProvider;
 import org.cytoscape.util.color.PaletteProviderManager;
 import org.cytoscape.view.vizmap.VisualMappingFunctionFactory;
 import org.cytoscape.view.vizmap.VisualMappingManager;
@@ -39,6 +37,12 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Helpers for the Cytoscape networks scNetViz creates.  The network table
+ * records which experiment and category a network came from, and the node table
+ * holds the differential expression values for each gene; all of these columns
+ * are in the {@value #NAMESPACE} namespace.
+ */
 public class ModelUtils {
 	public static final String EXPERIMENT_ACCESSION = "Experiment Accession";
 	public static final String EXPERIMENT_SOURCE = "Experiment Source";
@@ -54,6 +58,11 @@ public class ModelUtils {
 
 	public static final String NAMESPACE = "scNetViz";
 ;
+	/**
+	 * @param manager the scNetViz manager
+	 * @param res a command result with the network SUID
+	 * @return the network, or null
+	 */
 	public static CyNetwork getNetworkFromJSON(ScNVManager manager, JSONResult res) {
 		try {
 			JSONObject json = (JSONObject) new JSONParser().parse(res.getJSON());
@@ -77,7 +86,15 @@ public class ModelUtils {
 		return network.getRow(id).get(CyNetwork.NAME, String.class);
 	}
 
-	public static void createDEColumns(ScNVManager manager, CyNetwork network, DifferentialExpression diffExp, 
+	/**
+	 * Create the node columns for one category value's differential expression results.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @param diffExp the differential expression results
+	 * @param label the category value label used as the column prefix
+	 */
+	public static void createDEColumns(ScNVManager manager, CyNetwork network, DifferentialExpression diffExp,
 	                                   String label) {
 		CyTable nodeTable = network.getDefaultNodeTable();
 		createColumnIfNeeded(nodeTable, NAMESPACE, label+" MTC", Double.class);
@@ -89,8 +106,19 @@ public class ModelUtils {
 		createColumnIfNeeded(nodeTable, NAMESPACE, label+" Rank", Integer.class);
 	}
 
-	public static void updateDEData(ScNVManager manager, CyNetwork network, 
-	                                List<String> geneList, DifferentialExpression diffExp, 
+	/**
+	 * Copy the differential expression values for each gene into the node table,
+	 * and record each gene's rank.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @param geneList the genes to update
+	 * @param diffExp the differential expression results
+	 * @param label the category value label used as the column prefix
+	 * @param rankedGenes the genes in rank order
+	 */
+	public static void updateDEData(ScNVManager manager, CyNetwork network,
+	                                List<String> geneList, DifferentialExpression diffExp,
 	                                String label, List<String> rankedGenes) {
 		Map<String, CyRow> queryMap = createQueryMap(network);
 		for (String gene: geneList) {
@@ -114,7 +142,12 @@ public class ModelUtils {
 		}
 	}
 
-	// Add our information to the network tables: source, experiment accession, category, category row
+	/**
+	 * Create the network table columns that link a network to its experiment and category.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 */
 	public static void addNetworkColumns(ScNVManager manager, CyNetwork network) {
 		CyTable netTable = network.getDefaultNetworkTable();
 		createColumnIfNeeded(netTable, NAMESPACE, EXPERIMENT_SOURCE, String.class);
@@ -125,10 +158,19 @@ public class ModelUtils {
 		createListColumnIfNeeded(netTable, NAMESPACE, CATEGORY_NAMES, String.class);
 	}
 
-	public static void updateNetworkData(ScNVManager manager, CyNetwork network, 
+	/**
+	 * Record the experiment, category, and category row a network was created from.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @param experiment the experiment
+	 * @param category the category
+	 * @param categoryRow the category row, may be null
+	 */
+	public static void updateNetworkData(ScNVManager manager, CyNetwork network,
 	                                     Experiment experiment, Category category, String categoryRow) {
 		CyRow row = network.getRow(network);
-		
+
 		row.set(NAMESPACE, EXPERIMENT_SOURCE, experiment.getSource().toString());
 		row.set(NAMESPACE, EXPERIMENT_ACCESSION, experiment.getMetadata().get(Metadata.ACCESSION).toString());
 		row.set(NAMESPACE, CATEGORY_SOURCE, category.getSource().toString());
@@ -143,8 +185,13 @@ public class ModelUtils {
 		row.set(NAMESPACE, CATEGORY_NAMES, categoryNames);
 	}
 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @return the experiment the network was created from, or null
+	 */
 	public static Experiment getExperimentFromNetwork(ScNVManager manager, CyNetwork network) {
-		if (network.getRow(network) == null || 
+		if (network.getRow(network) == null ||
 		    network.getDefaultNetworkTable().getColumn(NAMESPACE, EXPERIMENT_ACCESSION) == null)
 			return null;
 
@@ -153,6 +200,11 @@ public class ModelUtils {
 		return exp;
 	}
 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param network a network created by scNetViz
+	 * @return the category the network was created from
+	 */
 	public static Category getCategoryFromNetwork(ScNVManager manager, CyNetwork network) {
 		Experiment exp = getExperimentFromNetwork(manager, network);
 		String catName = network.getRow(network).get(NAMESPACE, CATEGORY, String.class);
@@ -198,15 +250,30 @@ public class ModelUtils {
 		return data;
 	}
 
+	/**
+	 * @param exp the experiment
+	 * @param network the network
+	 * @param nodes the nodes; only the first one is used
+	 * @return the row of the first node's gene in the differential expression results, or -1
+	 */
 	public static int getRowFromNode(Experiment exp, CyNetwork network, List<CyNode> nodes) {
 		if (nodes == null || nodes.size() == 0 || network == null) return -1;
 
 		// We want to use the diff exp because it's already removed the spike-ins
 		List<String> rowLabels = exp.getDiffExp().getRowLabels(0);
 		String name = getGeneNameFromNode(network, nodes.get(0));
-    return rowLabels.indexOf(name);
+		return rowLabels.indexOf(name);
 	}
 
+	/**
+	 * Replace the node selection with the nodes whose log2 fold change is positive
+	 * ({@link #POSITIVE_ONLY}) or negative ({@link #NEGATIVE_ONLY}).
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @param enrichmentType {@link #POSITIVE_ONLY} or {@link #NEGATIVE_ONLY}
+	 * @return the newly selected nodes
+	 */
 	public static List<CyNode> selectNodes(ScNVManager manager, CyNetwork network, String enrichmentType) {
 		// Get DE column for this network
 		Category category = getCategoryFromNetwork(manager, network);
@@ -251,8 +318,13 @@ public class ModelUtils {
 	}
 
 	/**
+	 * Select the given genes in every network created from an experiment.
 	 * This version of selectNodes is specifically to be used when genes are
-	 * selected in a table or on a chart
+	 * selected in a table or on a chart.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param accession the experiment accession
+	 * @param geneList the genes to select
 	 */
 	public static void selectNodes(ScNVManager manager, String accession, List<String> geneList) {
 		List<CyNetwork> networks = getNetworksForAccession(manager, accession);
@@ -271,6 +343,11 @@ public class ModelUtils {
 		}
 	}
 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param accession the experiment accession
+	 * @return all of the networks created from that experiment
+	 */
 	public static List<CyNetwork> getNetworksForAccession(ScNVManager manager, String accession) {
 		CyNetworkManager netManager = manager.getService(CyNetworkManager.class);
 		List<CyNetwork> nets = new ArrayList<>();
@@ -294,6 +371,15 @@ public class ModelUtils {
 		return str.substring(0, str.length()-1);
 	}
 
+	/**
+	 * Create a copy of a visual style that colors the nodes by log2 fold change
+	 * (red-blue, symmetric around zero) and apply it to the network's view.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @param name the category value label; the style colors by "name log2FC"
+	 * @param baseStyle the style to copy
+	 */
 	@SuppressWarnings("unchecked")
 	public static void addStyle(ScNVManager manager, CyNetwork network, String name, VisualStyle baseStyle) {
 		String col = name+" log2FC";
@@ -318,12 +404,12 @@ public class ModelUtils {
 		Color[] colors = rdbl.getColors();
 
 		// Get a function factory
-		VisualMappingFunctionFactory vmff = manager.getService(VisualMappingFunctionFactory.class, 
+		VisualMappingFunctionFactory vmff = manager.getService(VisualMappingFunctionFactory.class,
 		                                                       "(mapping.type=continuous)");
 
 		@SuppressWarnings("rawtypes")
 		ContinuousMapping colorMapping =
-		   (ContinuousMapping) vmff.createVisualMappingFunction("scNetViz::"+col, 
+		   (ContinuousMapping) vmff.createVisualMappingFunction("scNetViz::"+col,
 		                                                        Double.class, BasicVisualLexicon.NODE_FILL_COLOR);
 
 		double[] minMax = findMinMax(network, col);
@@ -333,7 +419,6 @@ public class ModelUtils {
 
 		newStyle.addVisualMappingFunction(colorMapping);
 		vizMapManager.setVisualStyle(newStyle, view);
-		// vizMapManager.addVisualStyle(newStyle);
 	}
 
 	public static VisualStyle getVisualStyle(ScNVManager manager, String name) {
@@ -345,6 +430,10 @@ public class ModelUtils {
 		return null;
 	}
 
+	/**
+	 * @param network the network
+	 * @return a map from each node's "query term" to its row
+	 */
 	public static Map<String, CyRow> createQueryMap(CyNetwork network) {
 		Map<String, CyRow> qMap = new HashMap<>();
 		for (CyNode node: network.getNodeList()) {
@@ -357,10 +446,17 @@ public class ModelUtils {
 		return CyTableUtil.getNodesInState(network, CyNetwork.SELECTED, true);
 	}
 
+	/**
+	 * Find a range for a column that is symmetric around zero (or starts at zero
+	 * if all of the values are positive).
+	 *
+	 * @param network the network
+	 * @param col the column name in the scNetViz namespace
+	 * @return the minimum and maximum
+	 */
 	public static double[] findMinMax(CyNetwork network, String col) {
 		double min = Double.MAX_VALUE;
 		double max = Double.MIN_VALUE;
-		// System.out.println("Looking at: "+col);
 		for (CyNode node: network.getNodeList()) {
 			Double v = network.getRow(node).get(NAMESPACE, col, Double.class);
 			if (v != null && !Double.isNaN(v)) {
@@ -378,11 +474,13 @@ public class ModelUtils {
 		double[] res = new double[2];
 		res[0] = min;
 		res[1] = max;
-		// System.out.println("min = "+min+", max = "+max);
 		return res;
 	}
 
-	public static void updateValues(CyNetwork network, CyRow row, DoubleMatrix dMat, 
+	/**
+	 * Copy one value from a matrix into a row, skipping NaN and infinite values.
+	 */
+	public static void updateValues(CyNetwork network, CyRow row, DoubleMatrix dMat,
 	                                String rowLabel, String colLabel) {
 		double v = dMat.getDoubleValue(rowLabel, colLabel);
 		if (!Double.isNaN(v) && !Double.isInfinite(v))

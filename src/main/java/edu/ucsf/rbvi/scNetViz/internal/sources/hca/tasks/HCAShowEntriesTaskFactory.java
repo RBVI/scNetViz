@@ -6,6 +6,9 @@ import org.cytoscape.work.TaskIterator;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCASource;
 
+/**
+ * Creates {@link HCAShowEntriesTask}s.
+ */
 public class HCAShowEntriesTaskFactory extends AbstractTaskFactory {
 	final ScNVManager scManager;
 	final HCASource hcaSource;

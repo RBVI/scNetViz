@@ -1,6 +1,5 @@
 package edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE;
 
-import java.io.File;
 import java.io.FileOutputStream;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -55,7 +54,7 @@ public class MatrixOps {
 	public static String arrToStr(double [] arr, int maxLen) {
 		return arrToStr(arr, DEFAULT_TITLE, maxLen);
 	}
-	
+
 	public static String arrToStr(double [] arr, String title) {
 		return arrToStr(arr, title, Integer.MAX_VALUE);
 	}
@@ -127,7 +126,7 @@ public class MatrixOps {
 	public static String doubleArrayToPrintString(double[][] m, String colDelimiter, int toprowlim, int btmrowlim, int collim) {
 		return doubleArrayToPrintString(m, colDelimiter, toprowlim, btmrowlim, collim, "\n");
 	}
-	
+
 	public static String doubleArrayToPrintString(double[][] m, String colDelimiter, int toprowlim, int btmrowlim, int collim, String sentenceDelimiter) {
 		StringBuffer str = new StringBuffer(m.length * m[0].length);
 
@@ -144,7 +143,7 @@ public class MatrixOps {
 			}
 			str = str.append(formatDouble(m[i][m[i].length - 1]));
 
-			if( collim == Integer.MAX_VALUE) { 
+			if( collim == Integer.MAX_VALUE) {
 				str.append("]");
 			} else {
 				str.append("...]");
@@ -165,7 +164,7 @@ public class MatrixOps {
 			}
 			str = str.append(formatDouble(m[i][m[i].length - 1]));
 
-			if( collim > m[i].length ) { 
+			if( collim > m[i].length ) {
 				str.append("]");
 			} else {
 				str.append(", ...]");
@@ -216,20 +215,20 @@ public class MatrixOps {
 		boolean isCol = matrix.length != 1;
 		int n = matrix.length == 1 ? matrix[0].length : matrix.length;
 		if(matrix.length != 1 && matrix[0].length!=1) {
-			throw new IllegalArgumentException("Cannot convert non-row or col matrix to vactor! Matrix dim: " 
+			throw new IllegalArgumentException("Cannot convert non-row or col matrix to vactor! Matrix dim: "
 					+ matrix.length + "x" + matrix[0].length);
 		}
 
 		double [] res = new double[n];
 
 		if(isCol) {
-			for (int j = 0; j < matrix.length; j++) {				
-				res[j] = matrix[j][0]; 
+			for (int j = 0; j < matrix.length; j++) {
+				res[j] = matrix[j][0];
 			}
 		} else {
-			for (int j = 0; j < matrix[0].length; j++) {				
-				res[j] = matrix[0][j]; 
-			}			
+			for (int j = 0; j < matrix[0].length; j++) {
+				res[j] = matrix[0][j];
+			}
 		}
 
 		return res;
@@ -237,75 +236,75 @@ public class MatrixOps {
 
 	/**
 	 * This function returns a new matrix which is centered and scaled, i.e each
-	 * the global mean is subtracted from each element in the matrix and divided 
-	 * by the global matrix standard deviation   
+	 * the global mean is subtracted from each element in the matrix and divided
+	 * by the global matrix standard deviation
 	 *
 	 * @return new matrix which is centered (subtracted mean) and scaled (divided with stddev)
 	 */
 	public static double [][] centerAndScaleGlobal(double [][] matrix) {
-		double [][] res = new double[matrix.length][matrix[0].length]; 
+		double [][] res = new double[matrix.length][matrix[0].length];
 		double mean = mean(matrix);
 		double std = stdev(matrix);
 		for (int i = 0; i < res.length; i++) {
 			for (int j = 0; j < res[i].length; j++) {
-				res[i][j] = (matrix[i][j]-mean) / std; 
-			}
-		}
-		
-		return res;
-	}
-	
-	/**
-	 * This function returns a new matrix which is centered and scaled, i.e each
-	 * the column mean is subtracted from each column element in the matrix and 
-	 * divided by the respective column matrix standard deviation 
-	 *   
-	 * @return new matrix which is centered (subtracted mean) and scaled (divided with stddev)
-	 */
-	public static double [][] centerAndScale(double [][] matrix) {
-		double [][] res = new double[matrix.length][matrix[0].length]; 
-		double [] means = rowMeans(matrix);
-		for (int i = 0; i < res.length; i++) {
-			for (int j = 0; j < res[i].length; j++) {
-				res[i][j] = (matrix[i][j]-means[i]); 
-			}
-		}
-		
-		double [] std = rowStddev(res);
-		for (int i = 0; i < res.length; i++) {
-			for (int j = 0; j < res[i].length; j++) {
-				res[i][j] = res[i][j] / (std[i] == 0 ? 1 : std[i]); 
+				res[i][j] = (matrix[i][j]-mean) / std;
 			}
 		}
 
 		return res;
 	}
-	
+
+	/**
+	 * This function returns a new matrix which is centered and scaled, i.e each
+	 * the column mean is subtracted from each column element in the matrix and
+	 * divided by the respective column matrix standard deviation
+	 *
+	 * @return new matrix which is centered (subtracted mean) and scaled (divided with stddev)
+	 */
+	public static double [][] centerAndScale(double [][] matrix) {
+		double [][] res = new double[matrix.length][matrix[0].length];
+		double [] means = rowMeans(matrix);
+		for (int i = 0; i < res.length; i++) {
+			for (int j = 0; j < res[i].length; j++) {
+				res[i][j] = (matrix[i][j]-means[i]);
+			}
+		}
+
+		double [] std = rowStddev(res);
+		for (int i = 0; i < res.length; i++) {
+			for (int j = 0; j < res[i].length; j++) {
+				res[i][j] = res[i][j] / (std[i] == 0 ? 1 : std[i]);
+			}
+		}
+
+		return res;
+	}
+
 	public static double [][] centerAndScaleSametime(double [][] matrix) {
-		double [][] res = new double[matrix.length][matrix[0].length]; 
+		double [][] res = new double[matrix.length][matrix[0].length];
 		double [] means = colMeans(matrix);
 		double [] std = colStddev(matrix);
 		for (int i = 0; i < res.length; i++) {
 			for (int j = 0; j < res[i].length; j++) {
-				res[i][j] = (matrix[i][j]-means[j]) / (std[j] == 0 ? 1 : std[j]); 
+				res[i][j] = (matrix[i][j]-means[j]) / (std[j] == 0 ? 1 : std[j]);
 			}
 		}
 
 		return res;
 	}
-	
+
 	/**
-	 * This function returns adds a small amount of noise to each column  
-	 * 
+	 * This function returns adds a small amount of noise to each column
+	 *
 	 * @return new matrix with added noise
 	 */
 	public static double [][] addNoise(double [][] matrix) {
-		double [][] res = new double[matrix.length][matrix[0].length]; 
+		double [][] res = new double[matrix.length][matrix[0].length];
 		double [] std = colStddev(matrix);
 		for (int i = 0; i < res.length; i++) {
 			for (int j = 0; j < res[i].length; j++) {
 				double noise = rnorm(0, std[j] == 0.0 ? 0.00001 : std[j]/5);
-				res[i][j] = matrix[i][j] + noise; 
+				res[i][j] = matrix[i][j] + noise;
 			}
 		}
 
@@ -331,7 +330,7 @@ public class MatrixOps {
 	public double[][] transpose(double[][] matrix) {
 		return transpose(matrix, 1000);
 	}
-	
+
 	// Unit Tested
 	/**
 	 * Returns a new matrix which is the transpose of input matrix
@@ -547,19 +546,19 @@ public class MatrixOps {
 	public static double[][] rnorm(int m, int n) {
 		double[][] array = new double[m][n];
 		for (int i = 0; i < m; i++) {
-			for (int j = 0; j < array[i].length; j++) {				
+			for (int j = 0; j < array[i].length; j++) {
 				array[i][j] = rnorm(0.0,1.0);
 			}
 		}
 		return array;
 	}
-	
+
 	public static double [] rnorm(int n, double [] mus, double [] sigmas) {
 		double [] res = new double[n];
 		for (int i = 0; i < res.length; i++) {
 			res[i] = mus[i] + (ThreadLocalRandom.current().nextGaussian() * sigmas[i]);
 		}
-		return res; 
+		return res;
 	}
 
 	public static double [] rnorm(int n, double mu, double [] sigmas) {
@@ -567,7 +566,7 @@ public class MatrixOps {
 		for (int i = 0; i < res.length; i++) {
 			res[i] = mu + (ThreadLocalRandom.current().nextGaussian() * sigmas[i]);
 		}
-		return res; 
+		return res;
 	}
 
 	public static double rnorm() {
@@ -580,7 +579,7 @@ public class MatrixOps {
 	 *
 	 * The actual approach is to get the sum of each row, then for each value
 	 * replace the value with the log(1+(value/rowSum)*scaleFactor)
-	 * 
+	 *
 	 * NOTE: this has been validated against seurat's LogNormalize routine
 	 */
 	// TODO: convert to use streams and/or ojAlgo
@@ -616,7 +615,7 @@ public class MatrixOps {
 	 * of genes detected in a column.  This is done by default as part of the "CreateSeuratObject" in
 	 * seurat.
 	 */
-	public static double[][] reduceMatrix(double[][] matrix, List<String> rowLabels, List<String> colLabels, 
+	public static double[][] reduceMatrix(double[][] matrix, List<String> rowLabels, List<String> colLabels,
 	                                      int minGenes, int minAssays) {
 		int rowCount[] = new int[matrix.length];
 		Arrays.fill(rowCount, 0);
@@ -668,7 +667,7 @@ public class MatrixOps {
 		return newMatrix;
 	}
 
-	public static double[][] findVariableGenes(double[][] matrix, double xLowCutoff, double xHighCutoff, double yCutoff, 
+	public static double[][] findVariableGenes(double[][] matrix, double xLowCutoff, double xHighCutoff, double yCutoff,
 	                                           int maxBins, BitSet bits, List<String> geneLabels) {
 		int rows = matrix.length;
 		int cols = matrix[0].length;
@@ -685,7 +684,6 @@ public class MatrixOps {
 				means[row] += Math.exp(matrix[row][col])-1;
 			}
 			means[row] = means[row] / cols;
-
 
 			vmr[row] = 0.0;
 			int nnZero = 0; // Count of non-zero values
@@ -708,7 +706,7 @@ public class MatrixOps {
 
 		// debug("/tmp/means", arrToStr(geneLabels, means));
 		// debug("/tmp/vmr", arrToStr(geneLabels, vmr));
-		
+
 		double[] bins = cut(means, maxBins);
 
 		// debug("/tmp/bins", arrToStr(bins));
@@ -723,7 +721,7 @@ public class MatrixOps {
 		double[] dispersionScaled = new double[rows];
 		// System.out.println("Calculating scaled dispersion");
 		for (int row = 0; row < rows; row++) {
-			dispersionScaled[row] = 
+			dispersionScaled[row] =
 				(vmr[row] - meanSdY[indices[row]][0]) / meanSdY[indices[row]][1];
 		}
 
@@ -967,7 +965,7 @@ public class MatrixOps {
 	public static double mean(double [][] matrix) {
 		return mean(matrix,2)[0][0];
 	}
-	
+
 	// Unit Tested
 	public static double [][] mean(double [][] matrix, int axis) {
 		// Axis = 0 => sum columns
@@ -1052,7 +1050,7 @@ public class MatrixOps {
 				for (int col = 0; col < cols; col++)
 					sums[row] += matrix[row][col];
 		} else {
-			MatrixSummer process = new MatrixSummer(matrix, sums, 0, rows, ll);                
+			MatrixSummer process = new MatrixSummer(matrix, sums, 0, rows, ll);
 			pool.invoke(process);
 		}
 		double sum = 0.0;
@@ -1112,7 +1110,6 @@ public class MatrixOps {
 		}
 	}
 
-
 	// Unit Tested
 	/**
 	 * @param matrix
@@ -1137,8 +1134,8 @@ public class MatrixOps {
 	}
 
 	/**
-	 * Return a new matrix with the max value of either the value in the matrix 
-	 * or maxval otherwise 
+	 * Return a new matrix with the max value of either the value in the matrix
+	 * or maxval otherwise
 	 * @param matrix
 	 * @param maxval
 	 * @return
@@ -1181,7 +1178,7 @@ public class MatrixOps {
 		return scalarPow(matrix,2);
 	}
 
-	/** 
+	/**
 	 * Replaces NaN's with repl
 	 * @param matrix
 	 * @param repl
@@ -1201,7 +1198,7 @@ public class MatrixOps {
 		return result;
 	}
 
-	/** 
+	/**
 	 * Replaces Infinity's with repl
 	 * @param matrix
 	 * @param repl
@@ -1221,7 +1218,6 @@ public class MatrixOps {
 		return result;
 	}
 
-	
 	public static double [][] scalarPow(double [][] matrix, double power) {
 		double [][] result = new double[matrix.length][matrix[0].length];
 		for (int i = 0; i < matrix.length; i++) {
@@ -1296,7 +1292,7 @@ public class MatrixOps {
 				y[i][j] = (x[i][j] - meanX[j]) / stdevX[j];
 		return y;
 	}
-	
+
 	public static int [] range(int n) {
 		int [] result = new int[n];
 		for (int i = 0; i < n; i++) {
@@ -1329,7 +1325,7 @@ public class MatrixOps {
 		}
 		return result;
 	}
-	
+
 	// Unit Tested
 		public static double [] concatenate(double [] v1,double [] v2) {
 			double [] result = new double[v1.length+v2.length];
@@ -1356,7 +1352,7 @@ public class MatrixOps {
 			for (int j = 0; j < m2[i].length; j++) {
 				result[i][resCol++] = m2[i][j];
 			}
-		}	
+		}
 		return result;
 	}
 
@@ -1371,14 +1367,14 @@ public class MatrixOps {
 				result[i][resCol++] = m1[i][j];
 			}
 			result[i][resCol++] = v2[i];
-		}	
+		}
 		return result;
 	}
 
 	public double [][] scalarMultiply(double [][] m1,double [][] m2) {
 		return parScalarMultiply(m1, m2);
 	}
-	
+
 	// Unit Tested
 	public static double [][] sMultiply(double [][] v1,double [][] v2) {
 		if( v1.length != v2.length || v1[0].length != v2[0].length ) {
@@ -1392,12 +1388,12 @@ public class MatrixOps {
 		}
 		return result;
 	}
-	
+
 	public double[][] parScalarMultiply(double [][] m1,double [][] m2) {
 		int ll = 600;
 		double [][] result = new double[m1.length][m1[0].length];
 
-		MatrixOperator process = new MatrixOperator(m1,m2,result, multiplyop, 0, m1.length,ll);                
+		MatrixOperator process = new MatrixOperator(m1,m2,result, multiplyop, 0, m1.length,ll);
 		pool.invoke(process);
 		return result;
 	}
@@ -1405,8 +1401,8 @@ public class MatrixOps {
 	public double[][] parScalarMinus(double [][] m1,double [][] m2) {
 		int ll = 600;
 		double [][] result = new double[m1.length][m1[0].length];
-		
-		MatrixOperator process = new MatrixOperator(m1,m2,result, minusop, 0, m1.length,ll);                
+
+		MatrixOperator process = new MatrixOperator(m1,m2,result, minusop, 0, m1.length,ll);
 		pool.invoke(process);
 		return result;
 	}
@@ -1437,7 +1433,7 @@ public class MatrixOps {
 		int limit = 1000;
 		MatrixOp op;
 
-		public MatrixOperator(double [][] matrix1, double [][] matrix2, double [][] resultMatrix, 
+		public MatrixOperator(double [][] matrix1, double [][] matrix2, double [][] resultMatrix,
 				MatrixOp op, int startRow, int endRow, int ll) {
 			this.op = op;
 			this.limit = ll;
@@ -1475,7 +1471,6 @@ public class MatrixOps {
 		}
 	}
 
-
 	public static void assignAtIndex(double[][] num, int[] range, int[] range1, double value) {
 		for (int j = 0; j < range.length; j++) {
 			num[range[j]][range1[j]] = value;
@@ -1507,22 +1502,22 @@ public class MatrixOps {
         final int N = matrix.length * matrix[0].length;
 
         for( int i = 0; i < matrix.length; i++ ) {
-        	for (int j = 0; j < matrix[i].length; j++) {				
+        	for (int j = 0; j < matrix[i].length; j++) {
         		double x = matrix[i][j];
         		total += (x - m)*(x - m);
 			}
         }
 
-        return Math.sqrt(total / (N-1));	
+        return Math.sqrt(total / (N-1));
 	}
-	
+
 	public static double[] colStddev(double[][] v) {
 		double[] var = variance(v);
 		for (int i = 0; i < var.length; i++)
 			var[i] = Math.sqrt(var[i]);
 		return var;
 	}
-	
+
 	public static double[] rowStddev(double[][] v) {
 		double[] var = rowVariance(v);
 		for (int i = 0; i < var.length; i++)
@@ -1705,7 +1700,7 @@ public class MatrixOps {
 				matrix[i][j] = numerator[i][j] / denom[i][j];
 		return matrix;
 	}
-	
+
 	// Unit Tested
 	public static double[][] scalarMult(double[][] m1, double mul) {
 		double[][] matrix = new double[m1.length][m1[0].length];
@@ -1714,7 +1709,7 @@ public class MatrixOps {
 				matrix[i][j] = m1[i][j] * mul;
 		return matrix;
 	}
-	
+
 	// Unit Tested
 	public static double[][] times(double[][] m1, double[][] m2) {
 		Matrix A = Matrix.constructWithCopy(m1);
@@ -1777,7 +1772,7 @@ public class MatrixOps {
 		}
 		return res;
 	}
-	
+
 	public static double dot2P1(double [] a1, double [] a2, double [] b) {
 		if((a1.length+a2.length)!=b.length) {
 			throw new IllegalArgumentException("Vectors are not of equal length");
@@ -1832,15 +1827,15 @@ public class MatrixOps {
 		}
 		return result;
 	}
-	
+
 	public static double [] extractDoubleVector(DMatrixRMaj p) {
 		int rows = p.getNumRows();
 		int cols = p.getNumCols();
-		
+
 		if(rows != 1 && cols != 1) {
 			throw new IllegalArgumentException("Cannot convert a " + rows + "x" + cols + " matrix to a vector");
 		}
-		
+
 		double [] result;
 		if(cols == 1) {
 			result = new double[rows];
@@ -1851,7 +1846,7 @@ public class MatrixOps {
 			result = new double[cols];
 			for (int j = 0; j < cols; j++) {
 				result[j] = p.get(0,j);
-			}			
+			}
 		}
 		return result;
 	}
@@ -1879,7 +1874,7 @@ public class MatrixOps {
 		for (int row = 0; row < xs.length; row++) {
 			for (int col = 0; col < xs[0].length; col++) {
 				if(col==0) {
-					xs[row][col] = 1.0;	
+					xs[row][col] = 1.0;
 				} else {
 					xs[row][col] = xstmp[row][col-1];
 				}
@@ -1909,7 +1904,7 @@ public class MatrixOps {
 		}
 		return result;
 	}
-	
+
 	public static double [] extractRowFromFlatMatrix(double[] flatMatrix, int rowIdx, int dimension) {
 		double [] point = new double[dimension];
 		int offset = rowIdx * dimension;
@@ -1918,7 +1913,6 @@ public class MatrixOps {
 		}
 		return point;
 	}
-
 
 	public static void debug(String file, String message) {
 		try {

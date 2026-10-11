@@ -6,18 +6,23 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import java.util.List;
-import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipInputStream;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream;
 
-import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-
+/**
+ * Helpers for reading experiment files from directories, zip files, and (gzipped) tar files.
+ */
 public class FileUtils {
+	/**
+	 * Remove the first line of a table if it looks like a header, i.e. it has more
+	 * than one column and its first value is not an integer.
+	 *
+	 * @param table the table, modified in place
+	 */
 	public static void skipHeader(List<String[]> table) {
-		if ((table.size() > 0) && (table.get(0).length > 1) && 
+		if ((table.size() > 0) && (table.get(0).length > 1) &&
 		    !ModelUtils.isInteger(table.get(0)[0])) {
 			// It is -- skip it
 			System.out.println("Skipping header");
@@ -26,6 +31,10 @@ public class FileUtils {
 		return;
 	}
 
+	/**
+	 * @param fileName the file name
+	 * @return true if the name ends in .tar, .tgz, or .tar.gz
+	 */
 	public static boolean isTar(String fileName) {
 		if (fileName.endsWith(".tar") || fileName.endsWith(".tgz") || fileName.endsWith(".tar.gz"))
 			return true;
@@ -44,8 +53,12 @@ public class FileUtils {
 		return false;
 	}
 
+	/**
+	 * @param stream a gzip-compressed stream
+	 * @return a stream of the uncompressed data
+	 * @throws IOException if the stream can't be read
+	 */
 	public static InputStream getGzipStream(InputStream stream) throws IOException {
-		// return new GZIPInputStream(stream);
 		return new GzipCompressorInputStream(stream);
 	}
 
@@ -55,6 +68,11 @@ public class FileUtils {
 		return zipStream;
 	}
 
+	/**
+	 * @param mtxFile a tar file, optionally gzipped
+	 * @return a stream for reading the tar entries
+	 * @throws IOException if the file can't be opened
+	 */
 	public static TarArchiveInputStream getTarInputStream(File mtxFile) throws IOException {
 		InputStream inputStream = new FileInputStream(mtxFile);
 		if (mtxFile.getName().endsWith(".gz") || mtxFile.getName().endsWith(".tgz")) {
@@ -65,6 +83,10 @@ public class FileUtils {
 		return tarStream;
 	}
 
+	/**
+	 * @param name a file name or path
+	 * @return the name without its directory or a .zip, .tgz, .tar.gz, or .gz extension
+	 */
 	public static String baseName(String name) {
 		if (name.contains(File.separator)) {
 			name = name.substring(name.lastIndexOf(File.separator)+1);

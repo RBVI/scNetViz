@@ -1,19 +1,18 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.file;
 
-import java.util.List;
-
-import javax.swing.table.AbstractTableModel;
-
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.view.SortableTableModel;
 
+/**
+ * Table model for the expression matrix of a {@link FileExperiment}.
+ */
 public class FileExperimentTableModel extends SortableTableModel {
 	final ScNVManager manager;
 	final FileExperiment fileExperiment;
 	final MatrixMarket matrixMarket;
 
-	public FileExperimentTableModel (final ScNVManager manager, 
+	public FileExperimentTableModel (final ScNVManager manager,
 	                                final FileExperiment experiment) {
 		super(1);
 		this.manager = manager;
@@ -42,8 +41,8 @@ public class FileExperimentTableModel extends SortableTableModel {
 	}
 
 	@Override
-	public int getRowCount() { 
-		return matrixMarket.getNRows(); 
+	public int getRowCount() {
+		return matrixMarket.getNRows();
 	}
 
 	@Override
@@ -58,13 +57,12 @@ public class FileExperimentTableModel extends SortableTableModel {
 
 	@Override
 	public Object getValueAt(int row, int column) {
-		// System.out.println("getValueAt: "+row+","+column);
 		switch (column) {
 			case 0:
 				return matrixMarket.getRowLabel(row);
 			default:
 				double v;
-			 	if (columnIndex != null)
+				if (columnIndex != null)
 					v	= matrixMarket.getDoubleValue(row, columnIndex[column-1]);
 				else
 					v = matrixMarket.getDoubleValue(row, column-1);

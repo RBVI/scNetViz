@@ -11,6 +11,9 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.JSONUtils;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 
+/**
+ * Metadata for an Expression Atlas experiment, from the experiments JSON.
+ */
 public class GXAMetadata extends HashMap<String, Object> implements Metadata {
 	public static String KINGDOM = "kingdom";
 	public static String CONTRASTS = "contrasts";
@@ -21,7 +24,6 @@ public class GXAMetadata extends HashMap<String, Object> implements Metadata {
 
 	public GXAMetadata(JSONObject json) {
 		super();
-		// System.out.println("Metadata: "+json.toString());
 		safePut(TYPE,(String) json.get("rawExperimentType"));
 		safePut(ACCESSION,(String) json.get("experimentAccession"));
 		safePut(DESCRIPTION, (String) json.get("experimentDescription"));

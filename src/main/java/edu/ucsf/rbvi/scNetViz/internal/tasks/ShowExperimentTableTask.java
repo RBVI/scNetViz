@@ -19,6 +19,10 @@ import edu.ucsf.rbvi.scNetViz.internal.view.CategoriesTab;
 import edu.ucsf.rbvi.scNetViz.internal.view.DiffExpTab;
 import edu.ucsf.rbvi.scNetViz.internal.view.TPMTab;
 
+/**
+ * Opens (or brings back) the window for an experiment, with its expression,
+ * categories, and differential expression tabs ("scnetviz show experiment table").
+ */
 public class ShowExperimentTableTask extends AbstractTask {
 	final ScNVManager manager;
 	Experiment experiment = null;
@@ -60,7 +64,7 @@ public class ShowExperimentTableTask extends AbstractTask {
 					frame = new ExperimentFrame(manager, experiment);
 					// Add our TPM tab
 					String accession = experiment.getMetadata().get(Metadata.ACCESSION).toString();
-          System.out.println("accession = "+accession);
+					System.out.println("accession = "+accession);
 					frame.addTPMContent(accession+": TPM Tab", new TPMTab(manager, experiment, frame));
 					// Add our Categories tab if we have any categories
 					List<Category> categories = experiment.getCategories();

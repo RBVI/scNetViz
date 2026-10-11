@@ -1,17 +1,8 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.hca;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,11 +16,9 @@ import org.apache.http.impl.client.HttpClients;
 
 import org.apache.log4j.Logger;
 
-import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
@@ -44,7 +33,9 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 
-
+/**
+ * An {@link Experiment} downloaded from the Human Cell Atlas matrix service.
+ */
 public class HCAExperiment implements Experiment {
 	public static String HCA_MATRIX_URL = "https://matrix.data.humancellatlas.org/v1/matrix/";
 
@@ -86,7 +77,7 @@ public class HCAExperiment implements Experiment {
 
 	public List<Category> getCategories() { return categories; }
 
-	public Category getCategory(String categoryName) { 
+	public Category getCategory(String categoryName) {
 		for (Category cat: categories) {
 			if (cat.toString().equals(categoryName))
 				return cat;
@@ -121,7 +112,7 @@ public class HCAExperiment implements Experiment {
 	public DifferentialExpression getDiffExp() { return diffExp; }
 	public void setDiffExp(DifferentialExpression de) { diffExp = de; }
 
-	public TableModel getTableModel() { 
+	public TableModel getTableModel() {
 		if (tableModel == null)
 			tableModel = new HCAExperimentTableModel(scNVManager, this);
 		return tableModel;
@@ -132,41 +123,37 @@ public class HCAExperiment implements Experiment {
 		try {
 			String matrixURL = (String)hcaMetadata.get(HCAMetadata.MATRIX);
 			CloseableHttpClient httpclient = HttpClients.createDefault();
-      JSONObject jsonResponse = HTTPUtils.getJSON((String)hcaMetadata.get(HCAMetadata.MATRIX), httpclient, monitor);
-      if (jsonResponse.containsKey("Location")) {
-        matrixURL = (String)jsonResponse.get("Location");
-      } else {
+			JSONObject jsonResponse = HTTPUtils.getJSON((String)hcaMetadata.get(HCAMetadata.MATRIX), httpclient, monitor);
+			if (jsonResponse.containsKey("Location")) {
+				matrixURL = (String)jsonResponse.get("Location");
+			} else {
 				httpclient.close();
 				monitor.showMessage(TaskMonitor.Level.ERROR, "Error getting matrix: no redirect");
-        return;
-      }
+				return;
+			}
 			httpclient.close();
 
 			CloseableHttpClient httpZipClient = HttpClients.createDefault();
-			// String matrixURL = (String)status.get("matrix_url");
 			ZipInputStream zipStream = HTTPUtils.getZipStream(matrixURL, httpZipClient, monitor);
 			ZipEntry entry;
 			while ((entry = zipStream.getNextEntry()) != null) {
 				String name = entry.getName();
 				if (name.endsWith("cells.tsv.gz")) {
 
-          // System.out.println("Reading cells.tsv.gz");
 					colTable = CSVReader.readCSV(monitor, zipStream, name, 0);
-          // System.out.println(colTable.get(0)[0]);
 
 					// First, create our design category
-          // System.out.println("Creating the design category");
+					// System.out.println("Creating the design category");
 					((HCADesign)categories.get(0)).fetchDesign(this, colTable, monitor);
-          // System.out.println("done");
 
 					// Now, we need to skip over the header
 					colTable.remove(0);
 
-					if (mtx != null) 
+					if (mtx != null)
 						mtx.setColumnTable(colTable, 0);
 				} else if (name.endsWith("genes.tsv.gz")) {
 					rowTable = CSVReader.readCSV(monitor, zipStream, name, 1);
-					if (mtx != null) 
+					if (mtx != null)
 						mtx.setRowTable(rowTable, 0);
 				} else if (name.endsWith(".mtx.gz")) {
 					mtx = new MatrixMarket(scNVManager, null, null);
@@ -183,8 +170,8 @@ public class HCAExperiment implements Experiment {
 			httpZipClient.close();
 
 		} catch (Exception e) {
-      e.printStackTrace();
-    }
+			e.printStackTrace();
+		}
 		scNVManager.addExperiment(accession, this);
 	}
 
@@ -263,19 +250,4 @@ public class HCAExperiment implements Experiment {
 		}
 	}
 
-	/*
-	class FetchClusterThread implements Runnable {
-		@Override
-		public void run() {
-			categories.set(0, HCACluster.fetchCluster(scNVManager, accession, hcaExperiment, null));
-		}
-	}
-
-	class FetchDesignThread implements Runnable {
-		@Override
-		public void run() {
-			categories.set(1, HCADesign.fetchDesign(scNVManager, accession, hcaExperiment, null));
-		}
-	}
-	*/
 }

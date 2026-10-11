@@ -28,14 +28,14 @@ public class ParallelBHTsne extends BHTSne {
 		double theta;
 		AtomicDouble sum_Q;
 
-		public RecursiveGradientCalculator(SPTree tree, double [][] neg_f , double theta, 
+		public RecursiveGradientCalculator(SPTree tree, double [][] neg_f , double theta,
 				AtomicDouble sum_Q, int startRow, int endRow, int ll) {
 			this.limit = ll;
 			this.startRow = startRow;
 			this.endRow = endRow;
 			this.tree = tree;
-			this.neg_f = neg_f; 
-			this.theta = theta; 
+			this.neg_f = neg_f;
+			this.theta = theta;
 			this.sum_Q = sum_Q;
 		}
 
@@ -70,13 +70,13 @@ public class ParallelBHTsne extends BHTSne {
 			this.limit = ll;
 			this.row = row;
 			this.tree = tree;
-			this.neg_f = neg_f; 
-			this.theta = theta; 
+			this.neg_f = neg_f;
+			this.theta = theta;
 		}
 		@Override
 		public Double call() {
 			return tree.computeNonEdgeForces(row, theta, neg_f[row], 0.0);
-		}   
+		}
 	}
 
 	@Override
@@ -98,8 +98,8 @@ public class ParallelBHTsne extends BHTSne {
 		int no_dims;
 		double[] Y;
 		double momentum;
-		double eta; 
-		double[] dY; 
+		double eta;
+		double[] dY;
 		double[] uY;
 		double[] gains;
 
@@ -156,7 +156,7 @@ public class ParallelBHTsne extends BHTSne {
 
 	// Compute gradient of the t-SNE cost function (using Barnes-Hut algorithm)
 	@Override
-	void computeGradient(double [] P, int [] inp_row_P, int [] inp_col_P, double [] inp_val_P, 
+	void computeGradient(double [] P, int [] inp_row_P, int [] inp_col_P, double [] inp_val_P,
 			double [] Y, int N, int D, double [] dC, double theta)
 	{
 		// Construct space-partitioning tree on current map
@@ -170,7 +170,7 @@ public class ParallelBHTsne extends BHTSne {
 
 		//AtomicDouble Asum_Q = new AtomicDouble();
 		double sum_Q = 0;
-		//RecursiveGradientCalculator dslr = new RecursiveGradientCalculator(tree, neg_f, theta, sum_Q, 0, N, 20);                
+		//RecursiveGradientCalculator dslr = new RecursiveGradientCalculator(tree, neg_f, theta, sum_Q, 0, N, 20);
 		//gradientPool.invoke(dslr);
 
 		List<ParallelGradientCalculator> calculators = new ArrayList<>();
@@ -201,8 +201,6 @@ public class ParallelBHTsne extends BHTSne {
 		}
 	}
 
-	
-
 	@Override
 	// Compute input similarities with a fixed perplexity using ball trees
 	void computeGaussianPerplexity(double [] X, int N, int D, int [] _row_P, int [] _col_P, double [] _val_P, double perplexity, int K) {
@@ -219,7 +217,7 @@ public class ParallelBHTsne extends BHTSne {
 		double [] cur_P = new double[N - 1];
 
 		row_P[0] = 0;
-		for(int n = 0; n < N; n++) row_P[n + 1] = row_P[n] + K;    
+		for(int n = 0; n < N; n++) row_P[n + 1] = row_P[n] + K;
 
 		// Build ball tree on data set
 		ParallelVpTree<DataPoint> tree = new ParallelVpTree<DataPoint>(gradientPool,distance);
@@ -232,7 +230,7 @@ public class ParallelBHTsne extends BHTSne {
 
 		// VERIFIED THAT TREES LOOK THE SAME
 		//System.out.println("Created Tree is: ");
-		//			AdditionalInfoProvider pp = new AdditionalInfoProvider() {			
+		//			AdditionalInfoProvider pp = new AdditionalInfoProvider() {
 		//				@Override
 		//				public String provideInfo(Node node) {
 		//					return "" + obj_X[node.index].index();
@@ -266,7 +264,7 @@ public class ParallelBHTsne extends BHTSne {
 			double tol = 1e-5;
 
 			// Iterate until we found a good perplexity
-			int iter = 0; 
+			int iter = 0;
 			double sum_P = 0.;
 			while(!found && iter < 200) {
 
@@ -306,7 +304,7 @@ public class ParallelBHTsne extends BHTSne {
 				iter++;
 			}
 
-			// Row-normalize current row of P and store in matrix 
+			// Row-normalize current row of P and store in matrix
 			for(int m = 0; m < K; m++) {
 				cur_P[m] /= sum_P;
 				col_P[row_P[n] + m] = indices.get(m + 1).index();

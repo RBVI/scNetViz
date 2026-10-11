@@ -3,14 +3,14 @@ package edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE;
 import java.util.Comparator;
 
 public class DistanceComparator implements Comparator<DataPoint> {
-	DataPoint refItem; 
+	DataPoint refItem;
 	Distance dist;
-	
+
 	DistanceComparator(DataPoint refItem) {
 		this.refItem = refItem;
 		this.dist = new EuclideanDistance();
 	}
-	
+
 	DistanceComparator(DataPoint refItem, Distance dist) {
 		this.refItem = refItem;
 		this.dist = dist;

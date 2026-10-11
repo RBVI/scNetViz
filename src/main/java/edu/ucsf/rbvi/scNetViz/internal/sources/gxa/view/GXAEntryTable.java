@@ -8,30 +8,24 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 import java.util.List;
-import java.util.Properties;
 
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 
-import org.cytoscape.application.swing.CySwingApplication;
-import org.cytoscape.application.swing.CytoPanel;
-import org.cytoscape.application.swing.CytoPanelComponent;
-import org.cytoscape.application.swing.CytoPanelName;
-import org.cytoscape.model.CyTable;
-
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXAExperiment;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXAMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 import edu.ucsf.rbvi.scNetViz.internal.view.HeaderRenderer;
 
+/**
+ * Table of Expression Atlas experiments, used by {@link GXAEntryFrame}.
+ */
 public class GXAEntryTable extends JTable {
 	final ScNVManager scNVManager;
 	final GXASource gxaSource;
@@ -51,8 +45,6 @@ public class GXAEntryTable extends JTable {
 		this.setAutoCreateRowSorter(true);
 		this.setAutoCreateColumnsFromModel(true);
 		this.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-
-		// ((DefaultTableCellRenderer)this.getDefaultRenderer(String.class)).setFont(new Font("SansSerif", Font.BOLD, 10));
 
 		JTableHeader header = getTableHeader();
 		header.setDefaultRenderer(new HeaderRenderer(this));
@@ -88,8 +80,6 @@ public class GXAEntryTable extends JTable {
 					// Load the experiment
 					String acc = (String)table.getValueAt(row,0);
 					gxaSource.getEntryFrame().loadExperiment(acc);
-					// TaskIterator tasks = new TaskIterator(new LoadExperimentTask(acc));
-					// scNVManager.executeTasks(tasks);
 				}
 			}
 		});
@@ -119,6 +109,5 @@ public class GXAEntryTable extends JTable {
 	private String createToolTip(String tt) {
 		return "<html><body><div style=\"width:300px\">"+tt+"</div></body></html>";
 	}
-
 
 }

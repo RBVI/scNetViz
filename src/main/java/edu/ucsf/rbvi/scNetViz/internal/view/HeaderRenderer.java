@@ -7,6 +7,9 @@ import javax.swing.JTable;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 
+/**
+ * Renders table headers with the table's default header renderer, centered.
+ */
 public class HeaderRenderer implements TableCellRenderer {
 
 	DefaultTableCellRenderer renderer;
@@ -22,4 +25,3 @@ public class HeaderRenderer implements TableCellRenderer {
 		return renderer.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
 	}
 }
-

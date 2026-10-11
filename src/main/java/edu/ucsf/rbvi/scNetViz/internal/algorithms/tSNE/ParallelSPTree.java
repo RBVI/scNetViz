@@ -160,7 +160,7 @@ public class ParallelSPTree extends SPTree {
 //	}
 //
 //	private double [] calcDim(double [] buff, int ind, int start, int end ) {
-//		double [] res = new double[2]; 
+//		double [] res = new double[2];
 //		for(int d = start; d < end; d++) {
 //			buff[d] = data[ind + d] - center_of_mass[d];
 //			res[0] += buff[d] * buff[d];
@@ -168,7 +168,7 @@ public class ParallelSPTree extends SPTree {
 //			double cur_width = boundary.getWidth(d);
 //			res[1] = (res[1] > cur_width) ? res[1] : cur_width;
 //		}
-//		return res;	
+//		return res;
 //	}
 
 }

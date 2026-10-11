@@ -1,25 +1,17 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.file;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileInputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.swing.table.TableModel;
-
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.zip.GZIPInputStream;
 
 import org.apache.log4j.Logger;
 
@@ -29,7 +21,6 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.json.simple.JSONObject;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
@@ -44,8 +35,10 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
-import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
+/**
+ * An {@link Experiment} read from local files.
+ */
 public class FileExperiment implements Experiment {
 	final Logger logger;
 
@@ -56,9 +49,6 @@ public class FileExperiment implements Experiment {
 	final List<Category> categories;
 	Map<String,double[]> tSNE;
 	String plotType = null;
-	// GXACluster fileCluster = null;
-	// GXAIDF fileIDF = null;
-	// GXADesign fileDesign = null;
 
 	final ScNVManager scNVManager;
 	final FileExperiment fileExperiment;
@@ -93,7 +83,7 @@ public class FileExperiment implements Experiment {
 
 	public List<Category> getCategories() { return categories; }
 
-	public Category getCategory(String categoryName) { 
+	public Category getCategory(String categoryName) {
 		for (Category cat: categories) {
 			if (cat.toString().equals(categoryName))
 				return cat;
@@ -103,9 +93,9 @@ public class FileExperiment implements Experiment {
 
 	public void addCategory(Category c) { categories.add(c); }
 
-	public Category getDefaultCategory() { 
+	public Category getDefaultCategory() {
 		if (categories.size() > 0)
-			return categories.get(0); 
+			return categories.get(0);
 		return null;
 	}
 
@@ -131,15 +121,22 @@ public class FileExperiment implements Experiment {
 
 	public String getSpecies() { return (String)fileMetadata.get(Metadata.SPECIES); }
 
-	public FileExperimentTableModel getTableModel() { 
+	public FileExperimentTableModel getTableModel() {
 		if (tableModel == null)
-			tableModel = new FileExperimentTableModel(scNVManager, this); 
+			tableModel = new FileExperimentTableModel(scNVManager, this);
 		return tableModel;
 	}
 
 	public DifferentialExpression getDiffExp() { return diffExp; }
 	public void setDiffExp(DifferentialExpression de) { diffExp = de; }
 
+	/**
+	 * Read the matrix and its row and column label files from the file named in
+	 * the metadata, which may be a directory, a zip file, or a (gzipped) tar file.
+	 *
+	 * @param monitor monitor to report progress to
+	 * @param skipFirst skip the first line of the row and column label files
+	 */
 	public void readMTX (final TaskMonitor monitor, boolean skipFirst) {
 		// Initialize
 		mtx = null;
@@ -156,12 +153,10 @@ public class FileExperiment implements Experiment {
 
 		try {
 			if (mtxFile.isDirectory()) {
-				// System.out.println("Directory");
 				for (File f: mtxFile.listFiles()) {
 					readFile(monitor, f, skipFirst);
 				}
 			} else if (FileUtils.isZip(mtxFile.getName())) {
-				// System.out.println("Zip file");
 				ZipInputStream zipStream = FileUtils.getZipInputStream(mtxFile);
 				ZipEntry entry;
 				while ((entry = zipStream.getNextEntry()) != null) {
@@ -170,11 +165,9 @@ public class FileExperiment implements Experiment {
 				}
 				zipStream.close();
 			} else if (FileUtils.isTar(mtxFile.getName())) {
-				// System.out.println("Tar file");
 				TarArchiveInputStream tarStream = FileUtils.getTarInputStream(mtxFile);
 				TarArchiveEntry entry;
 				while ((entry = tarStream.getNextTarEntry()) != null) {
-					// System.out.println("Tar entry: "+entry.getName());
 					if (FileUtils.isGzip(entry.getName())) {
 						InputStream stream = FileUtils.getGzipStream(tarStream);
 						readFile(monitor, entry.getName(), stream, skipFirst);
@@ -186,18 +179,18 @@ public class FileExperiment implements Experiment {
 			} else {
 				readFile(monitor, mtxFile, skipFirst);
 			}
-    } catch (FileNotFoundException e) {
-      monitor.showMessage(TaskMonitor.Level.ERROR, "No such file: '"+mtxFile.getName()+"'");
-      return;
+		} catch (FileNotFoundException e) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "No such file: '"+mtxFile.getName()+"'");
+			return;
 		} catch(IOException e) {
-      monitor.showMessage(TaskMonitor.Level.ERROR, "Error reading file: '"+mtxFile.getName()+"': "+e.getMessage());
-      e.printStackTrace();
-      return;
-    }
+			monitor.showMessage(TaskMonitor.Level.ERROR, "Error reading file: '"+mtxFile.getName()+"': "+e.getMessage());
+			e.printStackTrace();
+			return;
+		}
 
 		scNVManager.addExperiment(accession, this);
 
-    // Cache the file on the server
+		// Cache the file on the server
 		new Thread(new CacheExperimentThread(accession)).start();
 
 		System.out.println("mtx has "+mtx.getNRows()+" rows and "+mtx.getNCols()+" columns");
@@ -205,18 +198,13 @@ public class FileExperiment implements Experiment {
 
 	private void readFile(TaskMonitor monitor, File f, boolean skipFirst) throws IOException {
 		InputStream stream = new FileInputStream(f);
-		// if (FileUtils.isGzip(f.getName())) {
-		// 	stream = FileUtils.getGzipStream(stream);
-		// }
 		readFile(monitor, f.getName(), stream, skipFirst);
 	}
 
-	private void readFile(TaskMonitor monitor, String name, InputStream stream, 
+	private void readFile(TaskMonitor monitor, String name, InputStream stream,
 	                      boolean skipFirst) throws IOException {
 		if (isColumnFile(name)) {
-			// System.out.println("Reading columns from "+name);
 			colTable = CSVReader.readCSV(monitor, stream, name);
-			// System.out.println("colTable has "+colTable.size()+" columns");
 
 			if (skipFirst) {
 				if (colTable.size() > 1)
@@ -231,7 +219,6 @@ public class FileExperiment implements Experiment {
 			}
 		} else if (isRowFile(name)) {
 			rowTable = CSVReader.readCSV(monitor, stream, name);
-			// System.out.println("rowTable has "+rowTable.size()+" rows");
 			if (skipFirst) {
 				if (rowTable.size() > 1)
 					rowTable.remove(0);
@@ -286,26 +273,33 @@ public class FileExperiment implements Experiment {
 		return builder.toString();
 	}
 
+	/**
+	 * Restore the matrix from files saved in a session.
+	 *
+	 * @param accession the experiment accession
+	 * @param fileMap the session files, by name
+	 * @throws Exception if the files can't be read
+	 */
 	public void readSessionFiles(String accession, Map<String, File> fileMap) throws Exception {
-    File mtxFile = null, rowFile = null, colFile = null;
-    for (String fileName: fileMap.keySet()) {
-      if (isMtxFile(fileName))
-        mtxFile = fileMap.get(fileName);
-      else if (isRowFile(fileName))
-        rowFile = fileMap.get(fileName);
-      else if (isColumnFile(fileName))
-        colFile = fileMap.get(fileName);
-    }
+		File mtxFile = null, rowFile = null, colFile = null;
+		for (String fileName: fileMap.keySet()) {
+			if (isMtxFile(fileName))
+				mtxFile = fileMap.get(fileName);
+			else if (isRowFile(fileName))
+				rowFile = fileMap.get(fileName);
+			else if (isColumnFile(fileName))
+				colFile = fileMap.get(fileName);
+		}
 
-    if (mtxFile == null  || rowFile == null || colFile == null) {
-      throw new Exception("Matrix, row, or column file missing from session!");
-    }
+		if (mtxFile == null  || rowFile == null || colFile == null) {
+			throw new Exception("Matrix, row, or column file missing from session!");
+		}
 
-    readFile(null, rowFile, false);
-    readFile(null, colFile, false);
-    readFile(null, mtxFile, false);
-    return;
-  }
+		readFile(null, rowFile, false);
+		readFile(null, colFile, false);
+		readFile(null, mtxFile, false);
+		return;
+	}
 
 	public void createSessionFiles(String accession, List<File> files) throws Exception {
 		String tmpDir = System.getProperty("java.io.tmpdir");
@@ -355,26 +349,41 @@ public class FileExperiment implements Experiment {
 		}
 	}
 
-
+	/**
+	 * Restore a category from files saved in a session.
+	 *
+	 * @param jsonCategory the JSON written by the category
+	 * @param fileMap the session files, by name
+	 * @return the category
+	 * @throws Exception if the files can't be read
+	 */
 	public FileCategory loadCategoryFromSession(JSONObject jsonCategory, Map<String,File>fileMap) throws Exception {
-    File catFile = null;
-    String catName = URLEncoder.encode((String)jsonCategory.get("name")+".csv");
-    for (String fileName: fileMap.keySet()) {
-      if (fileName.endsWith(catName)) {
-        catFile = fileMap.get(fileName);
-        break;
-      }
-    }
-    if (catFile == null) {
-      throw new Exception ("Can't find category file for "+(String)jsonCategory.get("name"));
-    }
+		File catFile = null;
+		String catName = URLEncoder.encode((String)jsonCategory.get("name")+".csv");
+		for (String fileName: fileMap.keySet()) {
+			if (fileName.endsWith(catName)) {
+				catFile = fileMap.get(fileName);
+				break;
+			}
+		}
+		if (catFile == null) {
+			throw new Exception ("Can't find category file for "+(String)jsonCategory.get("name"));
+		}
 
-    FileCategory cat = FileCategory.fetchCategory(scNVManager, this, catFile, (String)jsonCategory.get("type"), 
+		FileCategory cat = FileCategory.fetchCategory(scNVManager, this, catFile, (String)jsonCategory.get("type"),
                                                   (String)jsonCategory.get("name"), false, 1, 0, false, null);
-    addCategory(cat);
-    return cat;
-  }
+		addCategory(cat);
+		return cat;
+	}
 
+	/**
+	 * Restore differential expression results from files saved in a session.
+	 *
+	 * @param jsonDiffExp the JSON written by the results
+	 * @param fileMap the session files, by name
+	 * @return the results
+	 * @throws IOException if the files can't be read
+	 */
 	public DifferentialExpression loadDiffExpFromSession(JSONObject jsonDiffExp, Map<String, File> fileMap) throws IOException {
 		// Get the file
 		String deFileName = URLEncoder.encode(source.getName()+"."+accession+".diffExp")+".csv";
@@ -415,44 +424,43 @@ public class FileExperiment implements Experiment {
 	}
 
 	private int getColumnIndex(List<String[]> table, String name) {
-		// System.out.println("getColumnIndex of "+name);
-		// System.out.println("getColumnIndex table size = "+table.size());
-		// System.out.println("getColumnIndex table length = "+table.get(0).length);
 		if (table.size() > 0 && table.get(0).length == 1 && name.contains("barcodes"))
 			return 0;
 		return 1;
 	}
 
 	private int getRowIndex(List<String[]> table, String name) {
-		// System.out.println("Row Table size = "+table.size());
 		if (table.size() > 0 && name.contains("features"))
 			return 0;
 		return 1;
 	}
 
+	/**
+	 * Background thread that uploads the matrix to the scNetViz web service.
+	 */
 	class CacheExperimentThread implements Runnable {
-    final String accession;
-    public CacheExperimentThread(String acc) { this.accession = acc; }
+		final String accession;
+		public CacheExperimentThread(String acc) { this.accession = acc; }
 		@Override
 		public void run() {
-      String postString = String.format(SERVICES_URI, accession);
-      try {
-        // Create the cache file
-        mtx.createCache("File", accession);
+			String postString = String.format(SERVICES_URI, accession);
+			try {
+				// Create the cache file
+				mtx.createCache("File", accession);
 
-        // Wait until the cache is available
-        while (!mtx.hasCache()) {
-          Thread.sleep(1000);
-        }
+				// Wait until the cache is available
+				while (!mtx.hasCache()) {
+					Thread.sleep(1000);
+				}
 
-        // OK, now send the file to the server
-        File expFile = mtx.getMatrixCache();
-        HTTPUtils.postFile(postString, expFile, null);
-        mtx.cacheSent(true);
-      } catch (Exception e) {
-        e.printStackTrace();
-      }
-    }
-  }
+				// OK, now send the file to the server
+				File expFile = mtx.getMatrixCache();
+				HTTPUtils.postFile(postString, expFile, null);
+				mtx.cacheSent(true);
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+		}
+	}
 
 }

@@ -2,6 +2,11 @@ package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
 import org.cytoscape.work.Tunable;
 
+/**
+ * Preprocessing options shared by the remote (web service) calculations:
+ * gene and cell filtering, normalization, log transform, highly variable
+ * gene selection, and scaling.
+ */
 public class AdvancedRemoteParameters {
 
 	@Tunable (description="Minimum number of genes/cell",
@@ -34,6 +39,9 @@ public class AdvancedRemoteParameters {
 	          tooltip="Scale the data final matrix after all preprocessing steps")
 	public boolean scale=true;
 
+	/**
+	 * @return the options as URL query arguments
+	 */
 	public String getArgs() {
 		StringBuilder builder = new StringBuilder();
 		builder.append("min_genes="+min_genes);

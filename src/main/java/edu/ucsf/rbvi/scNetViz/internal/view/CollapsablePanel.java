@@ -2,19 +2,9 @@ package edu.ucsf.rbvi.scNetViz.internal.view;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
-import java.awt.font.FontRenderContext;
-import java.awt.font.LineMetrics;
-import java.awt.image.BufferedImage;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -24,8 +14,9 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
-import org.cytoscape.util.swing.IconManager;
-
+/**
+ * A panel with a clickable header that shows or hides its content.
+ */
 public class CollapsablePanel extends JPanel {
 	private static String RIGHT_ARROW = "\uF0DA";
 	private static String DOWN_ARROW = "\uF0D7";
@@ -61,15 +52,11 @@ public class CollapsablePanel extends JPanel {
 			this.add(Box.createRigidArea(new Dimension(2,0)));
 			label = new JLabel(text);
 			label.setFont(font);
-			// label.setForeground(Color.BLUE);
 			this.add(label);
 			this.add(Box.createHorizontalGlue());
-			// this.setBorder(BorderFactory.createEmptyBorder(0,0,0,0));
-			// this.setBorder(BorderFactory.createEtchedBorder());
 		}
 
 		public void setText(String text) {
-			// System.out.println("Setting label text to: "+text);
 			label.setText("<html>"+text+"</html>");
 		}
 

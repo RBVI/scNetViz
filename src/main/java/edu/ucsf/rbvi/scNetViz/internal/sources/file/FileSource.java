@@ -3,7 +3,6 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.file;
 import java.io.File;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,11 +10,9 @@ import java.util.Properties;
 
 import org.apache.log4j.Logger;
 
-import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskMonitor;
 
@@ -25,25 +22,24 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.api.Source;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTaskFactory;
-import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileCategoryTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileExperimentTaskFactory;
 
 import static org.cytoscape.work.ServiceProperties.COMMAND;
 import static org.cytoscape.work.ServiceProperties.COMMAND_DESCRIPTION;
 import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
-import static org.cytoscape.work.ServiceProperties.ID;
 import static org.cytoscape.work.ServiceProperties.IN_MENU_BAR;
 import static org.cytoscape.work.ServiceProperties.IN_TOOL_BAR;
-import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_BEFORE;
-import static org.cytoscape.work.ServiceProperties.LARGE_ICON_URL;
 import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
 import static org.cytoscape.work.ServiceProperties.TITLE;
-import static org.cytoscape.work.ServiceProperties.TOOL_BAR_GRAVITY;
-import static org.cytoscape.work.ServiceProperties.TOOLTIP;
 
+/**
+ * {@link Source} for experiments read from local files: a Matrix Market
+ * matrix with row and column label files, in a directory, zip file, or tar
+ * file.  Registers the "Import from file..." menus and the
+ * "scnetviz load experiment file" and "scnetviz add file category" commands.
+ */
 public class FileSource implements Source {
 	final Logger logger;
 	final ScNVManager scNVManager;
@@ -88,7 +84,7 @@ public class FileSource implements Source {
 			props.setProperty(COMMAND, "add file category");
 			scNVManager.registerService(new FileCategoryTaskFactory(manager, this), TaskFactory.class, props);
 		}
-		
+
 	}
 
 	public String getName() { return "File"; }
@@ -98,9 +94,9 @@ public class FileSource implements Source {
 		return new ArrayList<>(metadataMap.values());
 	}
 
-  public void addMetadata(FileMetadata metadata) {
-    metadataMap.put((String)metadata.get(Metadata.ACCESSION), metadata);
-  }
+	public void addMetadata(FileMetadata metadata) {
+		metadataMap.put((String)metadata.get(Metadata.ACCESSION), metadata);
+	}
 
 	public List<String> getAccessions() {
 		return new ArrayList<>(metadataMap.keySet());
@@ -118,29 +114,36 @@ public class FileSource implements Source {
 		return getExperiment(metadataMap.get(accession), monitor, skipFirst);
 	}
 
+	/**
+	 * Read an experiment from a file.
+	 *
+	 * @param metadata metadata describing the file
+	 * @param monitor monitor to report progress to
+	 * @param skipFirst skip the first line of the row and column label files
+	 * @return the experiment
+	 */
 	public Experiment getExperiment(FileMetadata metadata, TaskMonitor monitor, boolean skipFirst) {
 		FileExperiment exp = new FileExperiment(scNVManager, this, metadata);
 		if (exp != null) {
 			exp.readMTX(monitor, skipFirst);
-      addMetadata(metadata);
+			addMetadata(metadata);
 		}
 		return exp;
 	}
 
-
 	public Experiment loadExperimentFromSession(JSONObject jsonExperiment, Map<String, File> fileMap) {
-    // Create the metadata
-    FileMetadata metadata = FileMetadata.fromJSON((JSONObject)jsonExperiment.get("metadata"));
-    addMetadata(metadata);
+		// Create the metadata
+		FileMetadata metadata = FileMetadata.fromJSON((JSONObject)jsonExperiment.get("metadata"));
+		addMetadata(metadata);
 
-    FileExperiment exp = new FileExperiment(scNVManager, this, metadata);
+		FileExperiment exp = new FileExperiment(scNVManager, this, metadata);
 
-    try {
-      exp.readSessionFiles((String)metadata.get(Metadata.ACCESSION), fileMap);
-    } catch (Exception e) {
+		try {
+			exp.readSessionFiles((String)metadata.get(Metadata.ACCESSION), fileMap);
+		} catch (Exception e) {
 			logger.error("Unable to load experiment from session: "+e.toString());
 			return null;
-    }
+		}
 
 		return exp;
 	}
@@ -156,21 +159,21 @@ public class FileSource implements Source {
 			}
 			return category;
 		} else {
-      logger.error("Not a FileExperiment!");
-      System.out.println("Not a FileExperiment!");
-    }
+			logger.error("Not a FileExperiment!");
+			System.out.println("Not a FileExperiment!");
+		}
 
 		return null;
 	}
 
 	public DifferentialExpression loadDiffExpFromSession(JSONObject jsonDiffExp, Experiment experiment, Map<String, File> fileMap) {
-    DifferentialExpression diffExp = null;
-    try {
-      diffExp = ((FileExperiment)experiment).loadDiffExpFromSession(jsonDiffExp, fileMap);
-    } catch (Exception e) {
-      logger.error("Unable to load differential expression from session: "+e.toString());
-      return null;
-    }
-    return diffExp;
+		DifferentialExpression diffExp = null;
+		try {
+			diffExp = ((FileExperiment)experiment).loadDiffExpFromSession(jsonDiffExp, fileMap);
+		} catch (Exception e) {
+			logger.error("Unable to load differential expression from session: "+e.toString());
+			return null;
+		}
+		return diffExp;
 	}
 }

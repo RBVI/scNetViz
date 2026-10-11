@@ -1,11 +1,8 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.io.File;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
 
-import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ContainsTunables;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.ProvidesTitle;
@@ -23,19 +20,22 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 import edu.ucsf.rbvi.scNetViz.internal.view.CategoriesTab;
 import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
-
+/**
+ * Clusters the cells with the Leiden algorithm on the scNetViz web service and
+ * adds the result to the experiment as a new category ("scnetviz add leiden category").
+ */
 // TODO: Consider random subsampling?
 // TODO: Expose filter criteria
 public class RemoteLeidenTask extends AbstractEmbeddingTask implements ObservableTask {
 	public static String SHORTNAME = "leiden";
 	public static String NAME = "Leiden clustering";
 	public final static String GROUP_ATTRIBUTE = "__Leiden.SUID";
-  String[] labels = {"Clusters"};
+	String[] labels = {"Clusters"};
 
 	@Tunable (description="Experiment to use")
 	public ListSingleSelection<String> accession = null;
 
-	@Tunable (description="Number of neighbors", 
+	@Tunable (description="Number of neighbors",
 	          longDescription="This parameter controls how Leiden balances local versus "+
 	                          "global structure in the data."+
 	                          "Low values will force Leiden to concentrate on very local structure, "+
@@ -53,7 +53,6 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 
 	public RemoteLeidenTask(final ScNVManager manager, final String acc) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		accession.setSelectedValue(acc);
 		advancedParameters = new AdvancedRemoteParameters();
@@ -61,7 +60,6 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 
 	public RemoteLeidenTask(final ScNVManager manager) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		advancedParameters = new AdvancedRemoteParameters();
 	}
@@ -70,7 +68,7 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 
 	@ProvidesTitle
 	public String getName() { return NAME; }
-	
+
 	public void run(TaskMonitor monitor) {
 		monitor.setTitle(NAME);
 		monitor.setStatusMessage("Running " + NAME + " on server");
@@ -81,31 +79,16 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 
 		Matrix mtx = exp.getMatrix();
 		if ((mtx instanceof MatrixMarket)) {
-      try {
-        while (!((MatrixMarket)mtx).cacheSent())
-          Thread.sleep(1000);
-      } catch (Exception e) {
-        monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Sleep interrupted!");
-        return;
-      }
-    }
-
-    /*
-		// Get the MatrixMarket matrix
-		Matrix mtx = exp.getMatrix();
-		if (!(mtx instanceof MatrixMarket)) {
-			monitor.showMessage(TaskMonitor.Level.ERROR,"Matrix must be of type MatrixMarket");
-			return;
+			try {
+				while (!((MatrixMarket)mtx).cacheSent())
+					Thread.sleep(1000);
+			} catch (Exception e) {
+				monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Sleep interrupted!");
+				return;
+			}
 		}
-		MatrixMarket mmtx = (MatrixMarket)mtx;
 
-		if (!mmtx.hasCache()) {
-			createCache(mmtx, exp);
-		}
-		File expFile = mmtx.getMatrixCache();
-    */
-
-		String url = HTTPUtils.getWebServicesURL("leiden", exp, 
+		String url = HTTPUtils.getWebServicesURL("leiden", exp,
 		                                         "n_neighbors="+n_neighbors+
 		                                         "&"+advancedParameters.getArgs());
 
@@ -116,7 +99,6 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 				monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Graph failed: unable to read return");
 				return;
 			}
-			int lineNumber = 0;
 			List<String[]> input = new ArrayList<>();
 			String[] rowLabel = {"", "Leiden"};
 			input.add(rowLabel);
@@ -124,7 +106,6 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 				String[] tokens = line.split(",");
 				if (tokens.length < 2) continue;
 				input.add(tokens);
-				lineNumber++;
 			}
 
 			String categoryName = "Leiden Clusters";
@@ -136,20 +117,20 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 			FileCategory louvainCategory = FileCategory.createCategory(manager, exp,
 	                                                               categoryName, "integer", input,
 	                                                               true, 0, 0, true, labels, monitor);
-      try {
-        exp.addCategory(louvainCategory);
-        ExperimentFrame expFrame = manager.getExperimentFrame(exp);
-        if (expFrame != null) {
-          String accession = (String)exp.getMetadata().get(Metadata.ACCESSION);
-          CategoriesTab catTab = expFrame.getCategoriesTab();
-          catTab = new CategoriesTab(manager, exp, expFrame);
-          expFrame.addCategoriesContent(accession+": Categories Tab", catTab);
-          catTab.changeCategory(louvainCategory, -1);
-        }
-      } catch (Exception e) {
-        e.printStackTrace();
-        throw e;
-      }
+			try {
+				exp.addCategory(louvainCategory);
+				ExperimentFrame expFrame = manager.getExperimentFrame(exp);
+				if (expFrame != null) {
+					String accession = (String)exp.getMetadata().get(Metadata.ACCESSION);
+					CategoriesTab catTab = expFrame.getCategoriesTab();
+					catTab = new CategoriesTab(manager, exp, expFrame);
+					expFrame.addCategoriesContent(accession+": Categories Tab", catTab);
+					catTab.changeCategory(louvainCategory, -1);
+				}
+			} catch (Exception e) {
+				e.printStackTrace();
+				throw e;
+			}
 		} catch (Exception e) {
 			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Calculation failed"+e.toString());
 			return;

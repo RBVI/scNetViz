@@ -5,7 +5,6 @@ import java.io.File;
 import java.util.Arrays;
 
 import org.cytoscape.work.AbstractTask;
-import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.TaskMonitor;
 import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
@@ -16,6 +15,9 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 
 // Tunable to choose experiment?
 
+/**
+ * Writes a {@link Matrix} to a delimited file.  Used by the other export tasks.
+ */
 public class ExportCSVTask extends AbstractTask {
 	final ScNVManager manager;
 	Matrix matrix;
@@ -40,7 +42,7 @@ public class ExportCSVTask extends AbstractTask {
 	public File file = null;
 
 	@Tunable(description="Delimiter: ")
-	public ListSingleSelection<DELIMITERS> delimiter = 
+	public ListSingleSelection<DELIMITERS> delimiter =
 		new ListSingleSelection<DELIMITERS>(Arrays.asList(DELIMITERS.values()));
 
 	public ExportCSVTask(final ScNVManager manager) {
@@ -59,7 +61,6 @@ public class ExportCSVTask extends AbstractTask {
 	public void setMatrix(Matrix matrix) { this.matrix = matrix; }
 
 	public void run(TaskMonitor monitor) {
-		// System.out.println("ExportCSVTask");
 		monitor.setTitle("Exporting CSV file to "+file.toString());
 		CSVWriter.writeCSV(file, matrix, delimiter.getSelectedValue().delim());
 	}

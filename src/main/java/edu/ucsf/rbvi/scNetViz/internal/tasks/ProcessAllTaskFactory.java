@@ -5,6 +5,9 @@ import org.cytoscape.work.TaskIterator;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Creates {@link ProcessAllTask}s.
+ */
 public class ProcessAllTaskFactory extends AbstractTaskFactory {
 	final ScNVManager manager;
 

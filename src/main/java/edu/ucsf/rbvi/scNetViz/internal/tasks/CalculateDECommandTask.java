@@ -18,6 +18,10 @@ import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
 // Tunable to choose experiment?
 
+/**
+ * Task behind "scnetviz calculate diffexp": calculates differential expression
+ * for an experiment and category chosen through Tunables.
+ */
 public class CalculateDECommandTask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 	DifferentialExpression diffExp;
@@ -97,39 +101,31 @@ public class CalculateDECommandTask extends AbstractTask implements ObservableTa
 			}
 		} else
 			cat = category.getSelectedValue();
-			
+
 		if (categoryRow == -1) {
 			categoryRow = cat.getSelectedRow();
 			if (categoryRow < 0)
 				categoryRow = cat.getDefaultRow();
 		}
 
-    if (categoryRow == -1) {
-		  monitor.showMessage(TaskMonitor.Level.ERROR, 
+		if (categoryRow == -1) {
+			monitor.showMessage(TaskMonitor.Level.ERROR,
 		                      "Unable to complete differential expression calculation: no default row available.");
-      return;
-    }
+			return;
+		}
 
 		try {
-			/*
-			System.out.println("experiment = "+accession.getSelectedValue());
-			System.out.println("category = "+category.getSelectedValue());
-			System.out.println("categoryRow = "+categoryRow);
-			System.out.println("minPctCutoff = "+minPctCutoff);
-			System.out.println("logGERCutoff = "+logGERCutoff);
-			*/
-			diffExp = new DifferentialExpression(manager, cat, 
+			diffExp = new DifferentialExpression(manager, cat,
 			                                     categoryRow, minPctCutoff/100, logGERCutoff);
-			// System.out.println("diffExp = "+diffExp);
 			exp.setDiffExp(diffExp);
 			ExperimentFrame frame = manager.getExperimentFrame(exp);
 			DiffExpTab diffETab = new DiffExpTab(manager, exp, frame, cat, diffExp);
 			frame.addDiffExpContent("Diff Exp", diffETab);
-			monitor.showMessage(TaskMonitor.Level.INFO, 
+			monitor.showMessage(TaskMonitor.Level.INFO,
 			                    "Calculations complete");
 		} catch (Exception ex) {
 			ex.printStackTrace();
-			monitor.showMessage(TaskMonitor.Level.ERROR, 
+			monitor.showMessage(TaskMonitor.Level.ERROR,
 			                    "Unable to complete differential expression calculation: "+ex.getMessage());
 		}
 	}

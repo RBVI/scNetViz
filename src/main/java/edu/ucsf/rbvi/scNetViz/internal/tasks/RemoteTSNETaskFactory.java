@@ -5,6 +5,9 @@ import org.cytoscape.work.TaskIterator;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Creates {@link RemoteTSNETask}s.
+ */
 public class RemoteTSNETaskFactory extends AbstractTaskFactory {
 	final ScNVManager manager;
 
@@ -24,4 +27,3 @@ public class RemoteTSNETaskFactory extends AbstractTaskFactory {
 	}
 
 }
-

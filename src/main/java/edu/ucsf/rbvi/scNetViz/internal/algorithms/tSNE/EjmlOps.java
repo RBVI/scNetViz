@@ -37,7 +37,7 @@ public class EjmlOps {
 	}
 
 	/**
-	 * Sets the diagonal of 'diag' to the values of 'diagElements' as long 
+	 * Sets the diagonal of 'diag' to the values of 'diagElements' as long
 	 * as possible (i.e while there are elements left in diag and the dim of 'diag'
 	 * is big enough...
 	 * Note: This method ONLY affect the diagonal elements the others are left as
@@ -47,7 +47,7 @@ public class EjmlOps {
 	 * @param diagElems
 	 */
 	public static void setDiag(DMatrixRMaj diag, double[] diagElems) {
-		int idx = 0; 
+		int idx = 0;
 		while(idx<diag.numCols&&idx<diag.numRows&&idx<diagElems.length) {
 			diag.set(idx, idx, diagElems[idx++]);
 		}
@@ -67,25 +67,25 @@ public class EjmlOps {
 	public static void setData(DMatrixRMaj target, double[][] data) {
 	    int numRows = data.length;
 	    int numCols = data[0].length;
-	
+
 	    double [] targetData = new double[ numRows*numCols ];
-	
+
 	    int pos = 0;
 	    for( int i = 0; i < numRows; i++ ) {
 	        double []row = data[i];
-	
+
 	        if( row.length != numCols ) {
 	            throw new IllegalArgumentException("All rows must have the same length");
 	        }
-	
+
 	        System.arraycopy(row,0,targetData,pos,numCols);
 	        pos += numCols;
 	    }
-	    
+
 	    target.setData(targetData);
 	}
 
-	/** 
+	/**
 	 * Replaces NaN's with repl
 	 * @param matrix
 	 * @param repl
@@ -96,7 +96,7 @@ public class EjmlOps {
 			for (int j = 0; j < matrix.numCols; j++) {
 				if(Double.isNaN(matrix.get(i,j))) {
 					matrix.set(i,j,repl);
-				} 
+				}
 			}
 		}
 	}
@@ -107,7 +107,7 @@ public class EjmlOps {
 		DMatrixRMaj result = new DMatrixRMaj(rows,cols);
 		for (int row = 0; row < rows; row++) {
 			for (int col = 0; col < cols; col++) {
-				result.set(row,col, matrix.get(setrow,col));				
+				result.set(row,col, matrix.get(setrow,col));
 			}
 		}
 		return result;

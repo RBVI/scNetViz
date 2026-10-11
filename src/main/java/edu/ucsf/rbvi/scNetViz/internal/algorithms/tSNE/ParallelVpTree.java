@@ -13,16 +13,16 @@ import java.util.concurrent.Future;
 public class ParallelVpTree<StorageType> extends VpTree<StorageType> {
 
 	private ForkJoinPool searcherPool;
-	
+
 	public ParallelVpTree(ForkJoinPool pool, Distance distance) {
 		super(distance);
 		searcherPool = pool;
 	}
-	
+
 	public ParallelVpTree(ForkJoinPool pool) {
 		searcherPool = pool;
 	}
-	
+
 	public List<Future<ParallelTreeNode.TreeSearchResult>> searchMultiple(ParallelVpTree<StorageType> tree, DataPoint [] targets, int k) {
 		List<ParallelTreeNode.ParallelTreeSearcher> searchers = new ArrayList<>();
 		for(int n = 0; n < targets.length; n++) {
@@ -40,12 +40,12 @@ public class ParallelVpTree<StorageType> extends VpTree<StorageType> {
 	}
 
 	class ParallelTreeNode extends VpTree<StorageType>.Node {
-		
+
 		class TreeSearchResult {
 			int n;
 			List<Double> distances;
 			List<DataPoint> indices;
-			
+
 			public TreeSearchResult(List<DataPoint> indices, List<Double> distances, int n) {
 				this.indices = indices;
 				this.distances = distances;
@@ -60,7 +60,6 @@ public class ParallelVpTree<StorageType> extends VpTree<StorageType> {
 				return distances;
 			}
 
-			
 			public int getIndex() {
 				return n;
 			}
@@ -92,7 +91,7 @@ public class ParallelVpTree<StorageType> extends VpTree<StorageType> {
 					public int compare(HeapItem o1, HeapItem o2) {
 						return -1 * o1.compareTo(o2);
 					}
-				}); 
+				});
 
 				double tau = Double.MAX_VALUE;
 				// Perform the search
@@ -104,13 +103,13 @@ public class ParallelVpTree<StorageType> extends VpTree<StorageType> {
 					distances.add(heap.peek().dist);
 					heap.remove();
 				}
-				
-				// Results are in reverse order 
+
+				// Results are in reverse order
 				Collections.reverse(indices);
 				Collections.reverse(distances);
 
 				return new TreeSearchResult(indices, distances,n);
-			}   
+			}
 		}
 	}
 }

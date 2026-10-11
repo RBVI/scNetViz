@@ -11,13 +11,10 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -26,9 +23,6 @@ import org.apache.log4j.Logger;
 import org.cytoscape.application.CyUserLog;
 import org.cytoscape.model.CyRow;
 import org.cytoscape.model.CyTable;
-import org.cytoscape.model.CyTableFactory;
-import org.cytoscape.model.CyTableManager;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
@@ -37,11 +31,25 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.MatrixUtils;
 
+/**
+ * An expression matrix read from (and written to) the
+ * <a href="https://math.nist.gov/MatrixMarket/formats.html">Matrix Market</a>
+ * format, in either array (dense) or coordinate (sparse) form, with integer or
+ * real values.  Row (gene) and column (cell) labels come from separate
+ * .mtx_rows/.mtx_cols tables.
+ * <p>
+ * The matrix can also write a zipped copy of itself to a temporary file (the
+ * "cache"), which is what gets uploaded to the scNetViz web service for the
+ * remote UMAP, t-SNE, graph layout, and clustering calculations.
+ */
 public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerMatrix {
 	public static String HEADER = "%%MatrixMarket";
 	public static String COMMENT = "%";
 	public static String delimiter = null;
 
+	/**
+	 * The Matrix Market object type from the file header.
+	 */
 	public static enum MTXOBJECT {
 		MATRIX("matrix"),
 		// DGRAPH("directed graph"),
@@ -63,7 +71,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
-
+	/**
+	 * The Matrix Market storage format: dense array or sparse coordinate.
+	 */
 	public enum MTXFORMAT {
 		COORDINATE("coordinate"),
 		ARRAY("array");
@@ -84,6 +94,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
+	/**
+	 * The Matrix Market value type.
+	 */
 	public enum MTXTYPE {
 		REAL("real"),
 		COMPLEX("complex"),
@@ -106,6 +119,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
+	/**
+	 * The Matrix Market symmetry.
+	 */
 	public enum MTXSYMMETRY {
 		GENERAL("general"),
 		SYMTXETRIC("symmetric"),
@@ -128,7 +144,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
-
 	// Information about the matrix
 	MTXOBJECT objectType;
 	MTXFORMAT format;
@@ -136,8 +151,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	MTXSYMMETRY sym;
 
 	private List<String> comments;
-	private Map<String, Integer> rowMap;
-	private Map<String, Integer> colMap;
 
 	// We only support real and integer at this point
 	private int[][] intMatrix;
@@ -159,13 +172,16 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		this(manager, null, null);
 	}
 
-	public MatrixMarket(final ScNVManager manager, 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param rowLabels the row (gene) labels, may be null
+	 * @param colLabels the column (cell) labels, may be null
+	 */
+	public MatrixMarket(final ScNVManager manager,
 	                    List<String[]> rowLabels, List<String[]> colLabels) {
 		super(manager, rowLabels, colLabels);
-    hdrCols = 1;
-    hdrRows = 1;
-		rowMap = new HashMap<>();
-		colMap = new HashMap<>();
+		hdrCols = 1;
+		hdrRows = 1;
 		intMatrix = null;
 		doubleMatrix = null;
 		doubleArray = null;
@@ -187,12 +203,21 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		return sym;
 	}
 
+	/**
+	 * Find the control rows (ERCC spike-ins).  The result is cached.
+	 *
+	 * @return a BitSet with a bit set for each control row
+	 */
 	public BitSet findControls() {
 		if (controls == null)
 			controls = MatrixUtils.findControls(rowLabels, MatrixUtils.CONTROL_PREFIX, 0);
 		return controls;
 	}
 
+	/**
+	 * @param row the row index
+	 * @return true if the row is a control (ERCC spike-in)
+	 */
 	public boolean isControl(int row) {
 		if (controls == null)
 			controls = MatrixUtils.findControls(rowLabels, MatrixUtils.CONTROL_PREFIX, 0);
@@ -212,53 +237,72 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 
 	public boolean hasCache() { return haveCache; }
 	public boolean cacheSent() { return cacheSent; }
-  public void cacheSent(boolean sent) { cacheSent = sent; }
+	public void cacheSent(boolean sent) { cacheSent = sent; }
 	public File getMatrixCache() { return cacheFile; }
 
+	/**
+	 * Write a zipped copy of the matrix to a temporary file in a background thread.
+	 * Use {@link #hasCache} to see when it is ready and {@link #getMatrixCache} to get it.
+	 *
+	 * @param source the source name
+	 * @param accession the experiment accession
+	 */
 	public void createCache(String source, String accession) {
 		if (cacheCreateInProgress) return;
 		Thread t = new Thread(new CreateMTXCache(source, accession));
 		t.start();
 	}
 
+	/**
+	 * Set the table of row (gene) labels and derive the row labels from it.
+	 *
+	 * @param rowTable the table read from the .mtx_rows file
+	 */
 	public void setRowTable(List<String[]> rowTable) {
 		this.rowTable = rowTable;
 		if (rowTable != null) {
-      // System.out.println("rowKey = "+rowKey);
 			if (rowTable.get(0).length <= rowKey)
 				rowLabels = getLabels(rowTable, rowTable.get(0).length-1, hdrCols, hdrRows-1, 0);
 			else
 				rowLabels = getLabels(rowTable, rowKey, hdrCols, hdrRows-1, 0);
-    }
+		}
 	}
 
 	public void setRowTable(List<String[]> rowTable, int index) {
 		rowKey = index;
 		setRowTable(rowTable);
-		// System.out.println("rowLabel(1) = "+rowLabels.get(1)+", rowTable[1][0] = "+rowTable.get(1)[rowKey]);
 	}
 
 	public void setColumnTable(List<String[]> colTable, int index) {
-    // System.out.println("mtx: setColumnTable, index = "+index+", colTable has "+colTable.size()+" entries");
 		columnKey = index;
 		setColumnTable(colTable);
 	}
 
+	/**
+	 * Set the table of column (cell) labels and derive the column labels from it.
+	 *
+	 * @param colTable the table read from the .mtx_cols file
+	 */
 	public void setColumnTable(List<String[]> colTable) {
 		this.colTable = colTable;
 		if (colTable != null) {
-      // System.out.println("colKey = "+columnKey);
 			if (colTable.get(0).length <= columnKey) {
 				colLabels = getLabels(colTable, colTable.get(0).length-1, hdrRows, hdrCols, 0);
-				// System.out.println("got column labels(1): "+colLabels);
 			} else {
 				colLabels = getLabels(colTable, columnKey, hdrRows, hdrRows, 0);
-				// System.out.println("got column labels(2): "+colLabels);
 			}
 		}
 	}
 
-	// peak allows us to pre-allocate all of the necessary memory
+	/**
+	 * Read just the header and dimensions of a Matrix Market file.  "peak" allows
+	 * us to pre-allocate all of the necessary memory before reading the data.
+	 *
+	 * @param taskMonitor monitor to report progress to
+	 * @param stream the input
+	 * @param mmInputName name of the input, for messages
+	 * @throws IOException if the input can't be read
+	 */
 	public void peak(TaskMonitor taskMonitor, InputStream stream, String mmInputName) throws FileNotFoundException, IOException {
 		BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
 		String[] dims = getDims(reader);
@@ -284,29 +328,38 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		Runtime.getRuntime().gc(); // Get this done before we try the actual reads
 	}
 
+	/**
+	 * Read a Matrix Market file.
+	 *
+	 * @param taskMonitor monitor to report progress to
+	 * @param mmInputName the file to read
+	 * @throws IOException if the file can't be read
+	 */
 	public void readMTX(TaskMonitor taskMonitor, File mmInputName) throws FileNotFoundException, IOException {
 		FileInputStream inputStream = new FileInputStream(mmInputName);
 		readMTX(taskMonitor, inputStream, mmInputName.getName());
 	}
 
+	/**
+	 * Read a Matrix Market file from a stream.
+	 *
+	 * @param taskMonitor monitor to report progress to
+	 * @param stream the input
+	 * @param mmInputName name of the input, for messages
+	 * @throws IOException if the input can't be read
+	 */
 	public void readMTX(TaskMonitor taskMonitor, InputStream stream, String mmInputName) throws FileNotFoundException, IOException {
 		this.name = mmInputName;
 		boolean invert = false;
-		boolean debug = false;
 
 		if (FileUtils.isGzip(mmInputName)) {
 			stream = FileUtils.getGzipStream(stream);
 		}
 
-		// System.out.println("Reading "+name);
-
-		// BufferedReader reader = new BufferedReader(new InputStreamReader(stream), 1024);
 		BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
 		// MyBufferedReader reader = new MyBufferedReader(stream);
 		// Read the first line
 		String[] dims = getDims(reader);
-		// System.out.println("nRows = "+nRows);
-		// System.out.println("nCols = "+nCols);
 		if (format == MTXFORMAT.ARRAY) {
 			if (type == MTXTYPE.REAL) {
 				if (doubleMatrix == null)
@@ -349,10 +402,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 					System.out.println("Exception "+e+" on line "+index);
 					throw e;
 				}
-				// if (index == 1) {
-				//  	System.out.println("intMatrix[0][0] = "+intMatrix[0][0]);
-				//  	System.out.println("intMatrix[1][0] = "+intMatrix[1][0]);
-				// }
 				if (index == 1 && intMatrix[0][0] > intMatrix[1][0]) {
 					// Ugh.  It's inverted.
 					invert = true;
@@ -378,27 +427,28 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	public void mergeTable(CyTable table, String mergeColumn) {
 	}
 
+	/**
+	 * Copy the matrix into a new Cytoscape table.
+	 *
+	 * @param name the table name
+	 * @param addTable if true, register the table with the table manager
+	 * @return the new table
+	 */
 	public CyTable makeTable(String name, boolean addTable) {
 		// Create the table
 		CyTable table;
 		if (transposed) {
 			table = tableFactory.createTable(name, "Cells", String.class, true, false);
 			createColumns(table, rowLabels);
-			// System.out.println("Created "+rowLabels.size()+" columns");
 			createRows(table, colLabels, rowLabels);
-			// System.out.println("Created "+colLabels.size()+" rows");
 		} else {
 			table = tableFactory.createTable(name, "Genes", String.class, true, false);
 			createColumns(table, colLabels);
-			// System.out.println("Created columns");
 			createRows(table, rowLabels, colLabels);
-			// System.out.println("Created rows");
 		}
 
 		if (addTable) {
-			// System.out.println("Adding table to table manager");
 			tableManager.addTable(table);
-			// System.out.println("...done...");
 		}
 		return table;
 	}
@@ -486,16 +536,16 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		return null;
 	}
 
-  public Object getValue(int row, int col) {
-    if (type == MTXTYPE.INTEGER) {
-      Integer i = getIntegerValue(row, col);
-      return (Object)i;
-    } else if (type == MTXTYPE.REAL) {
-      Double d = getDoubleValue(row, col);
-      return (Object)d;
-    }
-    return null;
-  }
+	public Object getValue(int row, int col) {
+		if (type == MTXTYPE.INTEGER) {
+			Integer i = getIntegerValue(row, col);
+			return (Object)i;
+		} else if (type == MTXTYPE.REAL) {
+			Double d = getDoubleValue(row, col);
+			return (Object)d;
+		}
+		return null;
+	}
 
 	public int getIntegerValue(int row, int col) {
 		if (transposed) { int rtmp = row; row = col; col = rtmp; }
@@ -518,7 +568,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	public double getDoubleValue(int row, int col) {
-		// System.out.println("getDoubleValue("+row+","+col+")");
 		if (transposed) { int rtmp = row; row = col; col = rtmp; }
 		if (format == MTXFORMAT.ARRAY) {
 			if (type == MTXTYPE.REAL)
@@ -528,12 +577,10 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		} else {
 			// MTXFORMAT.COORDINATE
 			int index = findIndex(row, col);
-			// System.out.println("findIndex = "+index);
 			if (index >= 0) {
 				if (type == MTXTYPE.REAL) {
 					return doubleArray[index];
 				} else if (type == MTXTYPE.INTEGER) {
-					// System.out.println("value for "+row+","+col+"="+(double)intMatrix[index][2]);
 					return (double)intMatrix[index][2];
 				}
 			}
@@ -621,13 +668,10 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 					row = row - skippedRows;
 				}
 				int col = intMatrix[index][1];
-				// System.out.println("Row = "+row+", Col = "+col);
 				if (transpose) { int rtmp = row; row = col; col = rtmp; }
 				if (type == MTXTYPE.INTEGER) {
 					newArray[row][col] = (double)intMatrix[index][2];
-					// System.out.println("newArray["+row+"]["+col+"] = "+intMatrix[index][2]+", skippedRows = "+skippedRows);
 				} else if (type == MTXTYPE.REAL) {
-					// System.out.println("newArray["+row+"]["+col+"] = "+doubleMatrix[index][0]+", skippedRows = "+skippedRows);
 					newArray[row][col] = doubleArray[index];
 				}
 			}
@@ -643,7 +687,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 			int tmp = row; row = col; col = tmp;
 		}
 		int v = getIntegerValue(row+1, col+1);
-		// System.out.println("Value for "+rowLabel+":"+row+","+colLabel+":"+col+" = "+v);
 		return v;
 	}
 
@@ -654,16 +697,28 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 			int tmp = row; row = col; col = tmp;
 		}
 		double v = getDoubleValue(row+1, col+1);
-		// System.out.println("Value for "+rowLabel+":"+row+","+colLabel+":"+col+" = "+v);
 		return v;
 	}
 
+	/**
+	 * Write the matrix to a file in Matrix Market format.
+	 *
+	 * @param file the file to write
+	 * @throws IOException if the file can't be written
+	 */
 	public void saveFile(File file) throws IOException {
 		FileOutputStream fos = new FileOutputStream(file);
 		writeMTX(null, fos);
 		fos.close();
 	}
 
+	/**
+	 * Write the matrix in Matrix Market format.
+	 *
+	 * @param taskMonitor monitor to report progress to
+	 * @param stream the output
+	 * @throws IOException if the output can't be written
+	 */
 	public void writeMTX(TaskMonitor taskMonitor, OutputStream stream) throws IOException {
 		OutputStreamWriter osw = new OutputStreamWriter(stream, "utf-8");
 		BufferedWriter writer = new BufferedWriter(osw);
@@ -699,8 +754,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 		writer.flush();
 		osw.flush();
-		// writer.close();
-		// osw.close();
 	}
 
 	private void parseHeader(String header) throws IOException {
@@ -749,13 +802,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		// Skip over blank lines
 		while (line.trim().length() == 0)
 			line = reader.readLine();
-		// if (true) return;
 
 		// We should have exactly three value: row, col, value
 		String[] vals = line.split("\\s+");
-		// if (vals.length != 3) {
-		// 	throw new RuntimeException("Bad coordinate line ("+index+"): "+line);
-		// }
 
 		// Subtract 1 to make everything 0 relative
 		intMatrix[index][0] = Integer.parseInt(vals[0])-1;
@@ -765,10 +814,8 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 		if (type == MTXTYPE.INTEGER) {
 			intMatrix[index][2] = Integer.parseInt(vals[2]);
-			// System.out.println("value["+intMatrix[index][0]+"]["+intMatrix[index][1]+"] = "+intMatrix[index][2]);
 		} else if (type == MTXTYPE.REAL) {
 			doubleArray[index] = Double.parseDouble(vals[2]);
-			// System.out.println("value["+intMatrix[index][0]+"]["+intMatrix[index][1]+"] = "+doubleMatrix[index][0]);
 		}
 	}
 
@@ -815,20 +862,21 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
+	/**
+	 * Binary search for the entry at (row, col) in a coordinate-format matrix.
+	 *
+	 * @return the index into the coordinate arrays, or -1 if there is no entry
+	 */
 	private int findIndex(int row, int col) {
-		// System.out.println("findIndex("+row+","+col+")");
 		int index1 = colIndex[col];
-		// System.out.println("index1="+index1);
 		if (index1 < 0) return Integer.MIN_VALUE;
 
 		int index2 = colIndex[++col]-1;
-		// System.out.println("index2="+index2);
 
 		int indexMid = index1+(index2-index1)/2;
 		int index = -1;
 		while (index < 0) {
 			index = compare(index1, index2, indexMid, row);
-			// System.out.println("compare = "+index);
 			if (index == -3) {
 				return -1;
 			} else if (index == -2) {
@@ -843,17 +891,10 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 					return -1;
 			}
 		}
-		//System.out.println("index="+index);
 		return index;
 	}
 
 	private int compare(int index1, int index2, int indexMid, int row) {
-		/*
-		System.out.println("index1="+index1+", index2="+index2+", indexMid="+indexMid+", row = "+row);
-		System.out.println("intMatrix[index1][0] = "+intMatrix[index1][0]);
-		System.out.println("intMatrix[indexMid][0] = "+intMatrix[indexMid][0]);
-		System.out.println("intMatrix[index2][0] = "+intMatrix[index2][0]);
-		*/
 		if (intMatrix[index1][0] > row || intMatrix[index2][0] < row)
 			return -3;
 		if (intMatrix[index1][0] < row && intMatrix[indexMid][0] > row)
@@ -878,8 +919,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	private String[] getDims(BufferedReader reader) throws IOException {
 		String header = reader.readLine();
 		parseHeader(header);
-
-		// System.out.println("Got header");
 
 		// Now, read until we find the dimensions
 		comments = new ArrayList<>();
@@ -910,6 +949,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 			return new int[nRows-excludeSize][nCols];
 	}
 
+	/**
+	 * A minimal buffered line reader.
+	 */
 	class MyBufferedReader {
 		InputStream in;
 		int count = -1;
@@ -921,7 +963,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 
 		public String readLine() throws IOException {
-			// System.out.println("readLine");
 			if (count < 0) {
 				count = in.read(buffer);
 				if (count < 0) return null;
@@ -952,6 +993,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		}
 	}
 
+	/**
+	 * Writes the matrix and its row and column labels to a temporary zip file.
+	 */
 	class CreateMTXCache implements Runnable {
 		String source;
 		String accession;
@@ -967,7 +1011,7 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 				// Create temp file (set to remove on exit)
 				cacheFile = File.createTempFile("scNetViz-", ".tmp.zip");
 				cacheFile.deleteOnExit();
-	
+
 				// Create zip stream
 				ZipOutputStream outStream  = new ZipOutputStream(new FileOutputStream(cacheFile));
 				// write our mtx file

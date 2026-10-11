@@ -2,22 +2,26 @@ package edu.ucsf.rbvi.scNetViz.internal.utils;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.List;
 
-import org.cytoscape.application.CyUserLog;
-import org.cytoscape.work.TaskMonitor;
-
-import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.IntegerMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.StringMatrix;
 
+/**
+ * Writes tables and {@link Matrix} objects as delimited text.
+ */
 public class CSVWriter {
 
+	/**
+	 * Write a table as tab-delimited text.
+	 *
+	 * @param output where to write
+	 * @param table the rows to write
+	 * @param nCols the number of columns to write from each row, or -1 for all of them
+	 * @throws IOException if the output can't be written
+	 */
 	public static void writeCSV(OutputStream output, List<String[]> table, int nCols) throws IOException {
 		for (String[] line: table) {
 			if (nCols < 0) nCols = line.length;
@@ -35,19 +39,15 @@ public class CSVWriter {
 
 	public static void writeCSV(OutputStream output, List<String[]> table) throws IOException {
 		writeCSV(output, table, -1);
-		/*
-		for (String[] line: table) {
-			int count = line.length;
-			for (String txt: line) {
-				output.write(txt.getBytes());
-				if (count-- > 1)
-					output.write("\t".getBytes());
-			}
-			output.write("\n".getBytes());
-		}
-		*/
 	}
 
+	/**
+	 * Write a table to a tab-delimited file.
+	 *
+	 * @param file the file to write
+	 * @param table the rows to write
+	 * @throws IOException if the file can't be written
+	 */
 	public static void writeCSV(File file, List<String[]> table) throws IOException {
 		BufferedWriter output = new BufferedWriter(new FileWriter(file));
 		for (String[] line: table) {
@@ -62,6 +62,13 @@ public class CSVWriter {
 		output.close();
 	}
 
+	/**
+	 * Write a matrix, including its row and column labels, as delimited text.
+	 *
+	 * @param file the file to write
+	 * @param matrix the matrix to write
+	 * @param delimiter the field delimiter
+	 */
 	public static void writeCSV(File file, Matrix matrix, String delimiter) {
 		BufferedWriter output = null;
 		try {
@@ -69,16 +76,16 @@ public class CSVWriter {
 			List<String[]> rowLabels = matrix.getRowLabels();
 			// Get the column labels
 			List<String[]> colLabels = matrix.getColLabels();
-      int hdrRows = matrix.getHdrRows();
+			int hdrRows = matrix.getHdrRows();
 
-      for (int hdrRow = 0; hdrRow < hdrRows; hdrRow++) {
-			  for (int i = 0; i < colLabels.size()-1; i++) {
-				  output.write(quote(colLabels.get(i)[hdrRow], delimiter)+delimiter);
-        }
-        if (colLabels.get(colLabels.size()-1) == null)
-          output.write("\n");
-        else
-          output.write(quote(colLabels.get(colLabels.size()-1)[hdrRow], delimiter)+"\n");
+			for (int hdrRow = 0; hdrRow < hdrRows; hdrRow++) {
+				for (int i = 0; i < colLabels.size()-1; i++) {
+					output.write(quote(colLabels.get(i)[hdrRow], delimiter)+delimiter);
+				}
+				if (colLabels.get(colLabels.size()-1) == null)
+					output.write("\n");
+				else
+					output.write(quote(colLabels.get(colLabels.size()-1)[hdrRow], delimiter)+"\n");
 			}
 
 			// Get the matrix
@@ -94,7 +101,7 @@ public class CSVWriter {
 				for (int row = 0; row < rowLabels.size(); row++) {
 					writeStringRow(output, rowLabels.get(row), matrix, row, delimiter);
 				}
-      }
+			}
 
 			output.close();
 		} catch (Exception fnf) {
@@ -108,36 +115,36 @@ public class CSVWriter {
 		return "\""+str+"\"";
 	}
 
-	private static void writeStringRow(BufferedWriter output, String[] rowLabel, 
+	private static void writeStringRow(BufferedWriter output, String[] rowLabel,
 	                                   Matrix mat, int row, String delimiter) throws IOException {
 		int nCols = mat.getNCols();
-    System.out.println("writeStringRow: nCols = "+nCols);
-    System.out.println("writeStringRow: rowsLabel.length = "+rowLabel.length);
+		System.out.println("writeStringRow: nCols = "+nCols);
+		System.out.println("writeStringRow: rowsLabel.length = "+rowLabel.length);
 		for (int hdr=0; hdr < rowLabel.length; hdr++) {
-		  output.write(quote(rowLabel[hdr], delimiter)+delimiter);
-    }
-		for (int col = 0; col < nCols-1; col++) {
-      String value = (String)mat.getValue(row, col);
-      if (value == null)
-				output.write(delimiter);
-      else
-        output.write(quote(value, delimiter)+delimiter);
+			output.write(quote(rowLabel[hdr], delimiter)+delimiter);
 		}
-    String value = (String)mat.getValue(row, nCols-1);
-    if (value == null)
-      output.write("\n");
-    else
-      output.write(quote(value, delimiter)+"\n");
+		for (int col = 0; col < nCols-1; col++) {
+			String value = (String)mat.getValue(row, col);
+			if (value == null)
+				output.write(delimiter);
+			else
+				output.write(quote(value, delimiter)+delimiter);
+		}
+		String value = (String)mat.getValue(row, nCols-1);
+		if (value == null)
+			output.write("\n");
+		else
+			output.write(quote(value, delimiter)+"\n");
 	}
 
-	private static void writeIntegerRow(BufferedWriter output, String[] rowLabel, 
+	private static void writeIntegerRow(BufferedWriter output, String[] rowLabel,
 	                                    Matrix mat, int row, String delimiter) throws IOException {
 		int nCols = mat.getNCols();
-    System.out.println("writeIntegerRow: nCols = "+nCols);
-    System.out.println("writeIntegerRow: rowsLabel.length = "+rowLabel.length);
+		System.out.println("writeIntegerRow: nCols = "+nCols);
+		System.out.println("writeIntegerRow: rowsLabel.length = "+rowLabel.length);
 		for (int hdr=0; hdr < rowLabel.length; hdr++) {
-		  output.write(quote(rowLabel[hdr], delimiter)+delimiter);
-    }
+			output.write(quote(rowLabel[hdr], delimiter)+delimiter);
+		}
 		for (int col = 0; col < nCols-1; col++) {
 			Integer value = (Integer)mat.getValue(row, col);
 			if (value == null || value == Integer.MIN_VALUE)
@@ -146,19 +153,18 @@ public class CSVWriter {
 				output.write(value+delimiter);
 		}
 		Integer value = (Integer)mat.getValue(row, nCols-1);
-    // System.out.println("Value["+row+","+(nCols-1)+"] = "+value);
 		if (value == null || value == Integer.MIN_VALUE)
 			output.write("\n");
 		else
 			output.write(value+"\n");
 	}
 
-	private static void writeDoubleRow(BufferedWriter output, String[] rowLabel, 
+	private static void writeDoubleRow(BufferedWriter output, String[] rowLabel,
 	                                   Matrix mat, int row, String delimiter) throws IOException {
 		int nCols = mat.getNCols();
 		for (int hdr=0; hdr < rowLabel.length; hdr++) {
-		  output.write(quote(rowLabel[hdr], delimiter)+delimiter);
-    }
+			output.write(quote(rowLabel[hdr], delimiter)+delimiter);
+		}
 		for (int col = 0; col < nCols-1; col++) {
 			Double value = (Double)mat.getValue(row, col);
 			if (value == null || Double.isNaN(value))

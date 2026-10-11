@@ -6,10 +6,11 @@ import java.util.List;
 import javax.swing.table.AbstractTableModel;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCAMetadata;
-import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCASource;
 
+/**
+ * Table model for the list of Human Cell Atlas projects.
+ */
 public class HCAEntryTableModel extends AbstractTableModel {
 	List<Metadata> entries = null;
 
@@ -29,8 +30,8 @@ public class HCAEntryTableModel extends AbstractTableModel {
 	}
 
 	@Override
-	public int getRowCount() { 
-		return entries.size(); 
+	public int getRowCount() {
+		return entries.size();
 	}
 
 	@Override
@@ -112,18 +113,4 @@ public class HCAEntryTableModel extends AbstractTableModel {
 		return str.equals(text.toLowerCase());
 	}
 
-	private String nlList(Object list) {
-		String ret = null;
-		if (!(list instanceof List)) {
-			return null;
-		}
-		List<String> strList = (List<String>)list;
-		for (String l: strList) {
-			if (ret == null)
-				ret = "<html>"+l;
-			else
-				ret += "<br/>"+l;
-		}
-		return ret+"</html>";
-	}
 }

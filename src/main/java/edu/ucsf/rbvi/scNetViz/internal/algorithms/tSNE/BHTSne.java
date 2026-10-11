@@ -1,6 +1,6 @@
 /*
  *
- * This Java port of Barnes Hut t-SNE is Copyright (c) Leif Jonsson 2016 and 
+ * This Java port of Barnes Hut t-SNE is Copyright (c) Leif Jonsson 2016 and
  * Copyright (c) 2014, Laurens van der Maaten (Delft University of Technology)
  * All rights reserved.
  *
@@ -86,7 +86,7 @@ public class BHTSne implements BarnesHutTSne {
 		int D = parameterObject.getXStartDim();
 		double[][] Xin = parameterObject.getXin();
 		boolean exact = (parameterObject.getTheta() == .0);
-		
+
 		if(exact) {
 			monitor.showMessage(TaskMonitor.Level.ERROR,"The Barnes Hut implementation does not support exact inference yet (theta==0.0), if you want exact t-SNE please use one of the standard t-SNE implementations (FastTSne for instance)");
 
@@ -118,8 +118,8 @@ public class BHTSne implements BarnesHutTSne {
 
 		if (parameterObject.cancelled())
 			return null;
-		
-		double [] X = flatten(Xin);	
+
+		double [] X = flatten(Xin);
 
 		// Dispose of Xin
 		Xin = null;
@@ -127,13 +127,13 @@ public class BHTSne implements BarnesHutTSne {
 
 		int N = parameterObject.getNrRows();
 		int no_dims = parameterObject.getOutputDims();
-		
+
 		double [] Y = new double[N*no_dims];
 		monitor.showMessage(TaskMonitor.Level.INFO, "X:Shape is = " + N + " x " + D);
 		// Determine whether we are using an exact algorithm
 		double perplexity = parameterObject.getPerplexity();
 		if(N - 1 < 3 * perplexity) { throw new IllegalArgumentException("Perplexity too large for the number of data points!\n"); }
-		monitor.showMessage(TaskMonitor.Level.INFO, 
+		monitor.showMessage(TaskMonitor.Level.INFO,
 					String.format("Using no_dims = %d, perplexity = %f, and theta = %f\n", no_dims, perplexity, parameterObject.getTheta()));
 
 		// Set learning parameters
@@ -227,10 +227,10 @@ public class BHTSne implements BarnesHutTSne {
 			return null;
 
 		// Perform main training loop
-		if(exact) 
+		if(exact)
 			monitor.showMessage(TaskMonitor.Level.INFO,
 				String.format("Done in %4.2f seconds!\nLearning embedding...\n", (end - start) / 1000.0));
-		else 
+		else
 			monitor.showMessage(TaskMonitor.Level.INFO,
 				String.format("Done in %4.2f seconds (sparsity = %f)!\nLearning embedding...\n", (end - start) / 1000.0, (double) row_P[N] / ((double) N * (double) N)));
 		start = System.currentTimeMillis();
@@ -495,7 +495,7 @@ public class BHTSne implements BarnesHutTSne {
 
 	// Compute input similarities with a fixed perplexity using ball trees
 	void computeGaussianPerplexity(double [] X, int N, int D, int [] _row_P, int [] _col_P, double [] _val_P, double perplexity, int K) {
-		if(perplexity > K) 
+		if(perplexity > K)
 			monitor.showMessage(TaskMonitor.Level.WARN, "Perplexity should be lower than K!");
 
 		// Allocate the memory we need
@@ -509,7 +509,7 @@ public class BHTSne implements BarnesHutTSne {
 		double [] cur_P = new double[N - 1];
 
 		row_P[0] = 0;
-		for(int n = 0; n < N; n++) row_P[n + 1] = row_P[n] + K;    
+		for(int n = 0; n < N; n++) row_P[n + 1] = row_P[n] + K;
 
 		// Build ball tree on data set
 		VpTree<DataPoint> tree = new VpTree<DataPoint>(distance);
@@ -522,7 +522,7 @@ public class BHTSne implements BarnesHutTSne {
 
 		// VERIFIED THAT TREES LOOK THE SAME
 		//System.out.println("Created Tree is: ");
-		//			AdditionalInfoProvider pp = new AdditionalInfoProvider() {			
+		//			AdditionalInfoProvider pp = new AdditionalInfoProvider() {
 		//				@Override
 		//				public String provideInfo(Node node) {
 		//					return "" + obj_X[node.index].index();
@@ -537,8 +537,8 @@ public class BHTSne implements BarnesHutTSne {
 		List<Double> distances = new ArrayList<>();
 		for(int n = 0; n < N; n++) {
 
-			if(n % 10000 == 0) 
-				monitor.showMessage(TaskMonitor.Level.INFO, 
+			if(n % 10000 == 0)
+				monitor.showMessage(TaskMonitor.Level.INFO,
 					String.format(" - point %d of %d\n", n, N));
 
 			// Find nearest neighbors
@@ -555,7 +555,7 @@ public class BHTSne implements BarnesHutTSne {
 			double tol = 1e-5;
 
 			// Iterate until we found a good perplexity
-			int iter = 0; 
+			int iter = 0;
 			double sum_P = 0.;
 			while(!found && iter < 200) {
 
@@ -595,7 +595,7 @@ public class BHTSne implements BarnesHutTSne {
 				iter++;
 			}
 
-			// Row-normalize current row of P and store in matrix 
+			// Row-normalize current row of P and store in matrix
 			for(int m = 0; m < K; m++) {
 				cur_P[m] /= sum_P;
 				col_P[row_P[n] + m] = indices.get(m + 1).index();
@@ -630,7 +630,7 @@ public class BHTSne implements BarnesHutTSne {
 			double tol = 1e-5;
 
 			// Iterate until we found a good perplexity
-			int iter = 0; 
+			int iter = 0;
 			double sum_P = 0.;
 			while(!found && iter < 200) {
 
@@ -707,7 +707,7 @@ public class BHTSne implements BarnesHutTSne {
 			double tol = 1e-5;
 
 			// Iterate until we found a good perplexity
-			int iter = 0; 
+			int iter = 0;
 			double sum_P = 0.;
 			while(!found && iter < 200) {
 
@@ -841,7 +841,7 @@ public class BHTSne implements BarnesHutTSne {
 				// Update offsets
 				if(!present || (present && n <= col_P[i])) {
 					offset[n]++;
-					if(col_P[i] != n) offset[col_P[i]]++;               
+					if(col_P[i] != n) offset[col_P[i]]++;
 				}
 			}
 		}
@@ -882,7 +882,6 @@ public class BHTSne implements BarnesHutTSne {
 
 		//org.netlib.blas.Dgemm.dgemm
 	}
-
 
 	// Makes data zero-mean
 	void zeroMean(double [] X, int N, int D) {

@@ -5,6 +5,9 @@ import org.cytoscape.work.TaskIterator;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Creates {@link RemoteLeidenTask}s.
+ */
 public class RemoteLeidenTaskFactory extends AbstractTaskFactory {
 	final ScNVManager manager;
 
@@ -24,4 +27,3 @@ public class RemoteLeidenTaskFactory extends AbstractTaskFactory {
 	}
 
 }
-

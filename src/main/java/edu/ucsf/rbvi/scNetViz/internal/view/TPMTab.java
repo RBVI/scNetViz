@@ -2,56 +2,41 @@ package edu.ucsf.rbvi.scNetViz.internal.view;
 
 import java.awt.BorderLayout;
 import java.awt.Font;
-import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
 import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.SwingUtilities;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import javax.swing.table.TableModel;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.cytoscape.work.FinishStatus;
 import org.cytoscape.work.ObservableTask;
-import org.cytoscape.work.Task;
-import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskIterator;
 import org.cytoscape.work.TaskObserver;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
-import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXAExperiment;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileCategoryTask;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileCategoryTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.AbstractEmbeddingTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ExportCSVTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteTSNETask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteUMAPTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteGraphTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.tSNETask;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CyPlotUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
+/**
+ * Experiment window tab that shows the expression matrix (genes by cells) and
+ * the menus for computing and showing cell plots.
+ */
 public class TPMTab extends JPanel implements TaskObserver {
 	final ScNVManager manager;
 	final Experiment experiment;
@@ -100,27 +85,29 @@ public class TPMTab extends JPanel implements TaskObserver {
 				return;
 			experiment.setTSNE(embedding);
 			showPlot();
-      updateCellPlot();
+			updateCellPlot();
 		}
 		expFrame.toFront();
 	}
 
-  public void updateCellPlot() {
-    cellPlotButton.setEnabled(true);
-    cellPlotButton.setText("View "+experiment.getPlotType());
-    CategoriesTab cTab = expFrame.getCategoriesTab();
-    if (cTab != null) {
-      cTab.cellPlotButton.setEnabled(true);
-      cTab.cellPlotButton.setText("View "+experiment.getPlotType());
-    }
-    if (manager.getCytoPanel() != null) {
-      manager.getCytoPanel().updatePlotMenu();
-    }
-  }
-	
-	private void init() {
+	/**
+	 * Enable the "View" cell plot buttons and refresh the results panel's plot
+	 * menu after a new embedding has been computed.
+	 */
+	public void updateCellPlot() {
+		cellPlotButton.setEnabled(true);
+		cellPlotButton.setText("View "+experiment.getPlotType());
+		CategoriesTab cTab = expFrame.getCategoriesTab();
+		if (cTab != null) {
+			cTab.cellPlotButton.setEnabled(true);
+			cTab.cellPlotButton.setText("View "+experiment.getPlotType());
+		}
+		if (manager.getCytoPanel() != null) {
+			manager.getCytoPanel().updatePlotMenu();
+		}
+	}
 
-		// JLabel experimentLabel = new ExperimentLabel(experiment);
+	private void init() {
 
 		JPanel buttonsPanelRight = new JPanel();
 
@@ -133,14 +120,14 @@ public class TPMTab extends JPanel implements TaskObserver {
 			cellPlotButton = new JButton("View Cell Plot");
 			cellPlotButton.setEnabled(false);
 			cellPlotButton.setFont(new Font("SansSerif", Font.PLAIN, 10));
-      cellPlotButton.addActionListener(new ActionListener() {
+			cellPlotButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					showPlot();
 				}
 			});
 			buttonsPanelRight.add(cellPlotButton);
 		}
-		
+
 		{
 			buttonsPanelRight.add(ViewUtils.createCategoryMenu(manager, experiment));
 		}
@@ -148,7 +135,7 @@ public class TPMTab extends JPanel implements TaskObserver {
 		{
 			JButton export = new JButton("Export CSV");
 			export.setFont(new Font("SansSerif", Font.PLAIN, 10));
-      export.addActionListener(new ActionListener() {
+			export.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					ExportCSVTask task = new ExportCSVTask(manager, experiment.getMatrix());
 					manager.executeTasks(new TaskIterator(task));
@@ -156,9 +143,8 @@ public class TPMTab extends JPanel implements TaskObserver {
 			});
 			buttonsPanelRight.add(export);
 		}
-		
+
 		JPanel topPanel = new JPanel(new BorderLayout());
-		//topPanel.add(experimentLabel, BorderLayout.WEST);
 		topPanel.add(buttonsPanelRight, BorderLayout.EAST);
 		this.add(topPanel, BorderLayout.NORTH);
 

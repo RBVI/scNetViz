@@ -15,6 +15,9 @@ import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXAMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 
+/**
+ * Task behind "scnetviz list gxa entries": returns the available Expression Atlas experiments.
+ */
 public class GXAListEntriesTask extends AbstractTask implements ObservableTask {
 	final ScNVManager scManager;
 	final GXASource gxaSource;
@@ -78,7 +81,7 @@ public class GXAListEntriesTask extends AbstractTask implements ObservableTask {
 		JSONEnumeration(final List<Metadata> metadata) {
 			this.metadata = metadata;
 		}
-	
+
 		public String getJSON() {
 			StringBuilder builder = new StringBuilder();
 			builder.append("[");

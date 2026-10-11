@@ -3,7 +3,7 @@ package edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE;
  * Copyright (c) 2009-2014, Peter Abeles. All Rights Reserved.
  *
  * This file is part of Efficient Java Matrix Library (EJML).
- * 
+ *
  * Adapted by 2014, Leif Jonsson, added pca method.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,21 +19,14 @@ package edu.ucsf.rbvi.scNetViz.internal.algorithms.tSNE;
  * limitations under the License.
  */
 
-
 /*
 import org.ejml.data.DMatrixRMaj;
-import org.ejml.dense.row.factory.DecompositionFactory_DDRM;
-import org.ejml.interfaces.decomposition.SingularValueDecomposition_F64;
 import org.ejml.dense.row.CommonOps_DDRM;
 import org.ejml.dense.row.NormOps_DDRM;
 import org.ejml.dense.row.SingularOps_DDRM;
 */
 
-import org.ojalgo.OjAlgoUtils;
-import org.ojalgo.matrix.decomposition.DecompositionStore;
-import org.ojalgo.matrix.decomposition.Eigenvalue;
 import org.ojalgo.matrix.decomposition.SingularValue;
-import org.ojalgo.function.aggregator.Aggregator;
 import org.ojalgo.function.aggregator.AggregatorFunction;
 import org.ojalgo.matrix.store.MatrixStore;
 import org.ojalgo.matrix.store.PhysicalStore;
@@ -41,7 +34,6 @@ import org.ojalgo.matrix.store.PrimitiveDenseStore;
 import org.ojalgo.matrix.store.RawStore;
 import org.ojalgo.scalar.PrimitiveScalar;
 import org.ojalgo.scalar.Scalar;
-
 
 /**
  * <p>
@@ -78,7 +70,6 @@ public class PrincipalComponentAnalysis {
     private MatrixStore<Double> V_t;
 
     // how many principal components are used
-    private int numComponents;
 
     // where the data is stored
     private PhysicalStore<Double> A;
@@ -101,7 +92,6 @@ public class PrincipalComponentAnalysis {
         mean = new double[ sampleSize ];
         A = storeFactory.makeZero(numSamples, sampleSize);
         sampleIndex = 0;
-        numComponents = -1;
     }
 
     /**
@@ -137,8 +127,6 @@ public class PrincipalComponentAnalysis {
             throw new IllegalArgumentException("Not all the data has been added");
         if( numComponents > sampleIndex )
             throw new IllegalArgumentException("More data needed to compute the desired number of components");
-
-        this.numComponents = numComponents;
 
 				// System.out.println("Computing mean");
 
@@ -237,7 +225,7 @@ public class PrincipalComponentAnalysis {
 
         DMatrixRMaj s = new DMatrixRMaj(A.getNumCols(),1);
         DMatrixRMaj r = DMatrixRMaj.wrap(numComponents,1,eigenData);
-        
+
         CommonOps_DDRM.multTransA(V_t,r,s);
 
         DMatrixRMaj mean = DMatrixRMaj.wrap(A.getNumCols(),1,this.mean);
@@ -246,7 +234,6 @@ public class PrincipalComponentAnalysis {
         return s.data;
     }
 		*/
-
 
     /**
      * <p>
@@ -257,14 +244,13 @@ public class PrincipalComponentAnalysis {
      * The error is computed by projecting the sample into eigenspace then projecting
      * it back into sample space and
      * </p>
-     * 
+     *
      * @param sampleA The sample whose membership status is being considered.
      * @return Its membership error.
      *
     public double errorMembership( double[] sampleA ) {
         double[] eig = sampleToEigenSpace(sampleA, 0);
         double[] reproj = eigenToSampleSpace(eig);
-
 
         double total = 0;
         for( int i = 0; i < reproj.length; i++ ) {
@@ -295,7 +281,7 @@ public class PrincipalComponentAnalysis {
         return NormOps_DDRM.normF(dots);
     }
 		*/
-    
+
 		// TODO: wrap all of this in a matrix rather than a 2-dimensional array
     public double [][] pca(double [][]matrix, int no_dims) {
 			double [][] trafoed = new double[matrix.length][matrix[0].length];

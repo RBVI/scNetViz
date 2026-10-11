@@ -1,24 +1,9 @@
 package edu.ucsf.rbvi.scNetViz.internal.model;
 
-/**
- * Approach to calculating differential expression
- *
- * 1) Filter all genes to remove all genes that don't have at least a 10% dDR (difference in detection rate)
- * 
- * 2) Calculate the differential expression between each gene in each cluster and every other cluster.  
- *    This is done by testing for differential gene expression for all genes above the dDR threshold in 
- *    every combination of clusters, then finding genes that have a positive gene expression ratio and 
- *    pass FDR threshold (default FDR < 1%) for a cluster in every comparison.
- * 3) Calculate the differential expression between genes in each cluster and /all/ other clusters.  This is
- *    the value that will be reported as the logGER.
- **/
-
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.ArrayList;
-import java.util.BitSet;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +12,6 @@ import java.util.Set;
 
 import org.json.simple.JSONObject;
 
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
@@ -40,6 +24,24 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.MatrixUtils;
 import edu.ucsf.rbvi.scNetViz.internal.view.SortableTableModel;
 
+/**
+ * Differential expression results for one category row of an experiment.
+ * <p>
+ * Approach to calculating differential expression:
+ * <ol>
+ * <li>Filter all genes to remove all genes that don't have at least a 10% dDR
+ * (difference in detection rate).</li>
+ * <li>Calculate the differential expression between each gene in each cluster and every other cluster.
+ * This is done by testing for differential gene expression for all genes above the dDR threshold in
+ * every combination of clusters, then finding genes that have a positive gene expression ratio and
+ * pass FDR threshold (default FDR &lt; 1%) for a cluster in every comparison.</li>
+ * <li>Calculate the differential expression between genes in each cluster and /all/ other clusters.
+ * This is the value that will be reported as the logGER.</li>
+ * </ol>
+ * The result is a matrix with one row per gene and six columns per category
+ * value: mean (MTC), detection rate (Min.pct), mean of detected values (MDTC),
+ * log2 fold change, p-value (Mann-Whitney U) and FDR (Benjamini-Hochberg).
+ */
 public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix {
 	final Category category;
 	final Experiment experiment;
@@ -47,18 +49,25 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 	double dDRCutoff;
 	double log2FCCutoff;
 	Map<Object, Map<String, double[]>> logGERMap = null;
-	// Map<Object, double[]> fdrMap = null;
 	final double[][] matrix;
 
-  List<String> colLabelCache = null;
-  List<String> rowLabelCache = null;
+	List<String> colLabelCache = null;
+	List<String> rowLabelCache = null;
 
 	SortableTableModel tableModel = null;
 
 	int nGenes;
 	int nCategories;
 
-	public DifferentialExpression(final ScNVManager manager, final Experiment experiment, 
+	/**
+	 * Re-create differential expression results that were saved in a session.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param experiment the experiment the results belong to
+	 * @param json the JSON written by {@link #toJSON}
+	 * @param file the saved results table
+	 */
+	public DifferentialExpression(final ScNVManager manager, final Experiment experiment,
 	                              JSONObject json, File file) {
 		super(manager);
 		this.experiment = experiment;
@@ -112,15 +121,12 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 			int pVColumn = getColumn(cat, "pValue");
 			int fdrColumn = getColumn(cat, "FDR");
 
-			// System.out.println("gerColumn = "+gerColumn+", pVColumn = "+pVColumn+", fdrColumn = "+fdrColumn);
-
 			for (int row = 0; row < nRows; row++) {
-				// System.out.println("log2FC = "+getDoubleValue(row, gerColumn)+", pValue = "+getDoubleValue(row, pVColumn));
 				logGer[row] = getDoubleValue(row, gerColumn-1);
 				pValue[row] = getDoubleValue(row, pVColumn-1);
 				FDR[row] = getDoubleValue(row, fdrColumn-1);
 			}
-			
+
 			HashMap<String, double[]> logCatMap = new HashMap<>();
 			logCatMap.put("logFC", logGer);
 			logCatMap.put("pValue", pValue);
@@ -130,6 +136,15 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		}
 	}
 
+	/**
+	 * Calculate differential expression for a category row.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param category the category whose values define the groups of cells
+	 * @param categoryRow the category row to use
+	 * @param dDRCutoff minimum detection rate for a gene to be tested
+	 * @param log2FCCutoff minimum absolute log2 fold change for a gene to be tested
+	 */
 	public DifferentialExpression(final ScNVManager manager, final Category category, int categoryRow,
 	                              double dDRCutoff, double log2FCCutoff) {
 		super(manager);
@@ -154,7 +169,6 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		mid = System.currentTimeMillis();
 		Map<Object, double[]> mtdcMap = category.getMTDC(categoryRow);
 		System.out.println("mtdcMap took "+(System.currentTimeMillis()-mid));
-		// fdrMap = new HashMap<>();
 
 		mid = System.currentTimeMillis();
 		logGERMap = category.getLogGER(categoryRow, dDRCutoff-.001, log2FCCutoff);
@@ -200,7 +214,6 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 			double[] pValue = logGERMap.get(cat).get("pValue");
 			double[] FDR = adjustPValues(pValue);
 			logGERMap.get(cat).put("FDR", FDR);
-			// fdrMap.put(cat, FDR);
 
 			for (int row = 0; row < nRows; row++) {
 				matrix[row][col] = mean[row];
@@ -237,27 +250,36 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return builder.toString();
 	}
 
-  public List<String> getRowLabels(int lbl) {
-    return super.getRowLabels(lbl);
-  }
+	public List<String> getRowLabels(int lbl) {
+		return super.getRowLabels(lbl);
+	}
 
-  public double getLog2FCCutoff() { return log2FCCutoff; }
+	public double getLog2FCCutoff() { return log2FCCutoff; }
 
 	public String toString() {
 		return "Differential expression for category "+category+" row "+categoryRow;
 	}
 
-	public Map<Object,Map<String, double[]>> getLogGERMap() { 
-		return logGERMap; 
+	public Map<Object,Map<String, double[]>> getLogGERMap() {
+		return logGERMap;
 	}
 
-	public Map<String, double[]> getLogGERMap(Object cat) { 
-		return logGERMap.get(cat); 
+	/**
+	 * @param cat the category value
+	 * @return a map with the "logFC", "pValue", and "FDR" arrays for that value
+	 */
+	public Map<String, double[]> getLogGERMap(Object cat) {
+		return logGERMap.get(cat);
 	}
 
-	public double[] getLogGER(Object cat, boolean positiveOnly) { 
+	/**
+	 * @param cat the category value
+	 * @param positiveOnly if true, negative fold changes are returned as NaN
+	 * @return the log2 fold change for each gene, or null if there are no results for {@code cat}
+	 */
+	public double[] getLogGER(Object cat, boolean positiveOnly) {
 		if (logGERMap.containsKey(cat)) {
-			double[] allGER = logGERMap.get(cat).get("logFC"); 
+			double[] allGER = logGERMap.get(cat).get("logFC");
 
 			if (positiveOnly) {
 				double[] posGER = Arrays.copyOf(allGER, allGER.length);
@@ -273,9 +295,9 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return null;
 	}
 
-	public double[] getLogGER(Object cat) { 
+	public double[] getLogGER(Object cat) {
 		if (logGERMap.containsKey(cat))
-			return logGERMap.get(cat).get("logFC"); 
+			return logGERMap.get(cat).get("logFC");
 		return null;
 	}
 
@@ -283,15 +305,24 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return null;
 	}
 
-	public double[] getGeneList(Object cat, double fdrCutoff, double log2FCCutoff, int nGenes, 
+	/**
+	 * Find the genes that pass the FDR and fold change cutoffs for one category value.
+	 *
+	 * @param cat the category value
+	 * @param fdrCutoff maximum FDR
+	 * @param log2FCCutoff minimum log2 fold change (absolute value unless positiveOnly)
+	 * @param nGenes unused
+	 * @param positiveOnly only consider positive fold changes
+	 * @param maxGenes the maximum number of genes to return
+	 * @param geneList filled in with the passing genes, sorted by decreasing fold change
+	 * @return the fold changes for the genes in {@code geneList}
+	 */
+	public double[] getGeneList(Object cat, double fdrCutoff, double log2FCCutoff, int nGenes,
                                   boolean positiveOnly, int maxGenes, final List<String> geneList) {
 		double[] logGER = logGERMap.get(cat).get("logFC");
 		double[] fdr = logGERMap.get(cat).get("FDR");
 		//
 		// System.out.println("getGeneList: nGenes = "+nGenes+", maxGenes = "+maxGenes+", positiveOnly = "+positiveOnly);
-
-		// if (nGenes > 0)
-		// 	return getTopGenes(null, logGER, nGenes);
 
 		double fc[] = new double[nRows];
 		Arrays.fill(fc, Double.NaN);
@@ -318,6 +349,9 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return category;
 	}
 
+	/**
+	 * @return the category values, without the "unused" category
+	 */
 	public Set<Object> getCategoryValues() {
 		// Make sure we exclude our "unused" category
 		if (category.getMeans(categoryRow).containsKey(Category.UNUSED_CAT)) {
@@ -328,10 +362,19 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return category.getMeans(categoryRow).keySet();
 	}
 
+	/**
+	 * Write the results as a tab-delimited file.
+	 *
+	 * @param file the file to write
+	 * @throws IOException if the file can't be written
+	 */
 	public void saveFile(File file) throws IOException {
 		CSVWriter.writeCSV(file, this, "\t");
 	}
 
+	/**
+	 * @return the (1-based) column for a category value and statistic, or -1
+	 */
 	private int getColumn(Object cat, String lbl) {
 		String colName = category.mkLabel(cat)+" "+lbl;
 		for (int col = 1; col <= nCols; col++) {
@@ -350,34 +393,16 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return count;
 	}
 
-	// Simple Bonferroni adjustment
-	private double adjustPValue(double pValue, int testCount) {
-		return Math.min(1.0, pValue*(double)testCount);
-	}
-
+	/**
+	 * Sort the genes by decreasing fold change and keep the first {@code nGenes}.
+	 * {@code geneList} is replaced by the sorted, truncated list.
+	 *
+	 * @return the fold changes for the genes kept
+	 */
 	private double[] getTopGenes(List<String> geneList, double[] fc, int nGenes) {
 		// Sort
 		Integer[] sortedFC = MatrixUtils.indexSort(fc, fc.length, true);
 
-		/*
-		// Skip over the NaN's
-		int start = 0;
-		for (start = 0; start < fc.length; start++) {
-			if (!Double.isNaN(fc[sortedFC[start]]))
-				break;
-		}
-
-		List<String> newGeneList = new ArrayList<String>();
-		if (geneList == null) {
-			for (int topGene = 0; topGene < nGenes; topGene++) {
-				newGeneList.add(getRowLabel(sortedFC[topGene+start]));
-			}
-		} else {
-			for (int topGene = 0; topGene < nGenes; topGene++) {
-				newGeneList.add(geneList.get(sortedFC[topGene+start]));
-			}
-		}
-		*/
 		double[] returnFC = new double[nGenes];
 		List<String> newGeneList = new ArrayList<String>();
 		for (int topGene = 0; topGene < nGenes; topGene++) {
@@ -389,18 +414,17 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return returnFC;
 	}
 
-	// Calculate the FDR using Benjamini Hochberg
+	/**
+	 * Calculate the FDR using Benjamini Hochberg.
+	 *
+	 * @param pValues the p-values; NaN values are ignored
+	 * @return the adjusted p-values
+	 */
 	private double[] adjustPValues(double[] pValues) {
 		double[] adjustedPvalues = new double[pValues.length];
 		Arrays.fill(adjustedPvalues, Double.NaN);
 		int testCount = countValues(pValues);
-		// System.out.println("  testCount = "+testCount);
 		Integer[] sortIndex = MatrixUtils.indexSort(pValues, pValues.length);
-		/*
-		for (int index = (pValues.length-testCount); index < pValues.length; index++) {
-			System.out.println("pValues["+sortIndex[index]+"] = "+pValues[sortIndex[index]]);
-		}
-		*/
 
 		for (int i = pValues.length-1; i >=(pValues.length-testCount); i--) {
 			int index = sortIndex[i];
@@ -428,13 +452,13 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 
 	@Override
 	public double getDoubleValue(String row, String column) {
-    if (colLabelCache == null) {
-      colLabelCache = getColLabels(columnKey);
-    }
+		if (colLabelCache == null) {
+			colLabelCache = getColLabels(columnKey);
+		}
 		int col = colLabelCache.indexOf(column);
-    if (rowLabelCache == null) {
-      rowLabelCache = getRowLabels(rowKey);
-    }
+		if (rowLabelCache == null) {
+			rowLabelCache = getRowLabels(rowKey);
+		}
 		int intRow = rowLabelCache.indexOf(row);
 		if (col < 0 || intRow < 0) {
 			System.out.println("Got negative index for "+row+","+column);
@@ -461,7 +485,7 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 			return matrix;
 
 		double[][] newArray;
-	 	if (transpose)
+		if (transpose)
 			newArray = new double[nCols][nRows];
 		else
 			newArray = new double[nRows][nCols];
@@ -477,14 +501,16 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 		return newArray;
 	}
 
-
-  @Override
+	@Override
 	public Double getValue(int row, int column) {
 		double v = getDoubleValue(row, column);
 		if (Double.isNaN(v)) return null;
 		return v;
 	}
 
+	/**
+	 * Table model for showing the differential expression results for one category row.
+	 */
 	public class DiffExpTableModel extends SortableTableModel {
 		final DifferentialExpression diffExp;
 		final Category category;
@@ -506,14 +532,14 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 
 		@Override
 		public String getColumnName(int column) {
-			if (columnIndex == null) 
+			if (columnIndex == null)
 				return strip(diffExp.getColumnLabel(column));
 			else
 				return strip(diffExp.getColumnLabel(columnIndex[column]));
 		}
 
 		@Override
-		public int getRowCount() { 
+		public int getRowCount() {
 			return diffExp.getNRows();
 		}
 
@@ -548,7 +574,6 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 				column = columnIndex[column];
 
 			Double v = diffExp.getValue(row, column-1);
-			// System.out.println("getValueAt("+row+","+column+") = "+v);
 			return v;
 		}
 

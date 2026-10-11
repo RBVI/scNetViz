@@ -1,15 +1,12 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
 import java.util.Collections;
-import java.util.List;
 import java.util.Properties;
-import javax.swing.SwingUtilities;
 
 import org.cytoscape.application.events.SetCurrentNetworkListener;
 import org.cytoscape.application.swing.CySwingApplication;
 import org.cytoscape.application.swing.CytoPanel;
 import org.cytoscape.application.swing.CytoPanelComponent;
-import org.cytoscape.application.swing.CytoPanelComponent2;
 import org.cytoscape.application.swing.CytoPanelName;
 import org.cytoscape.application.swing.CytoPanelState;
 import org.cytoscape.work.AbstractTask;
@@ -17,17 +14,13 @@ import org.cytoscape.work.TaskMonitor;
 import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
 
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
-import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
-import edu.ucsf.rbvi.scNetViz.internal.view.CategoriesTab;
-import edu.ucsf.rbvi.scNetViz.internal.view.DiffExpTab;
 import edu.ucsf.rbvi.scNetViz.internal.view.ScNVCytoPanel;
-import edu.ucsf.rbvi.scNetViz.internal.view.TPMTab;
 
+/**
+ * Shows the scNetViz results panel ({@link ScNVCytoPanel}) in the east panel of Cytoscape.
+ */
 public class ShowResultsPanelTask extends AbstractTask {
 	final ScNVManager manager;
 	Experiment experiment = null;
@@ -58,7 +51,6 @@ public class ShowResultsPanelTask extends AbstractTask {
 		panel.setState(CytoPanelState.DOCK);
 		int id = panel.indexOfComponent("edu.ucsf.rbvi.scNetViz.ResultsPanel");
 		if (id < 0) {
-			// System.out.println("Experiment = "+experiment);
 			resultsPanel = new ScNVCytoPanel(manager, experiment);
 			manager.registerService(resultsPanel, CytoPanelComponent.class, new Properties());
 			manager.registerService(resultsPanel, SetCurrentNetworkListener.class, new Properties());

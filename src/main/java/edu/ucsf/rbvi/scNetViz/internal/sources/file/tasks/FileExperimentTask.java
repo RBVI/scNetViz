@@ -12,19 +12,20 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.Species;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileExperiment;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTask;
 
+/**
+ * Task behind "scnetviz load experiment file": prompts for a file and reads it as a new experiment.
+ */
 public class FileExperimentTask extends AbstractTask {
 	final ScNVManager scManager;
 	final FileSource fileSource;
 
-	@Tunable (description="Species", required=true, 
+	@Tunable (description="Species", required=true,
 	          tooltip="Species information is required for network generation")
 	public ListSingleSelection<Species> species = null;
-	// public String species = "Homo sapiens";
 
 	@Tunable (description="File or directory with MTX matrix and headers",params="input=true")
 	public File file;

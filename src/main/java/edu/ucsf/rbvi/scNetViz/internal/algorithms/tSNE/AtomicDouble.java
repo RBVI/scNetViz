@@ -12,7 +12,7 @@ class AtomicDouble {
                 return currentValue.doubleValue();
         }
     }
-    
+
     double get() {
     	return Double.valueOf(value.get());
     }

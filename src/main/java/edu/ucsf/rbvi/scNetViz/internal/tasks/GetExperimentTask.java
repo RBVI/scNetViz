@@ -3,7 +3,6 @@ package edu.ucsf.rbvi.scNetViz.internal.tasks;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import javax.swing.SwingUtilities;
 
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ObservableTask;
@@ -18,6 +17,9 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Returns the description of an experiment as JSON ("scnetviz show experiment").
+ */
 public class GetExperimentTask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 	Experiment experiment = null;
@@ -69,4 +71,3 @@ public class GetExperimentTask extends AbstractTask implements ObservableTask {
 		}
 	}
 }
-

@@ -1,12 +1,8 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.io.File;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
-import java.util.Map;
 
-import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ContainsTunables;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.ProvidesTitle;
@@ -15,13 +11,13 @@ import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 
-
+/**
+ * Computes a UMAP embedding of the cells on the scNetViz web service
+ * ("scnetviz calculate UMAP").
+ */
 // TODO: Consider random subsampling?
 // TODO: Expose filter criteria
 public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableTask {
@@ -32,7 +28,7 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 	@Tunable (description="Experiment to show")
 	public ListSingleSelection<String> accession = null;
 
-	@Tunable (description="Number of neighbors", 
+	@Tunable (description="Number of neighbors",
 	          longDescription="This parameter controls how UMAP balances local versus "+
 	                          "global structure in the data."+
 	                          "Low values will force UMAP to concentrate on very local structure, "+
@@ -57,7 +53,6 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 
 	public RemoteUMAPTask(final ScNVManager manager, final String acc) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		accession.setSelectedValue(acc);
 		advancedParameters = new AdvancedRemoteParameters();
@@ -65,7 +60,6 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 
 	public RemoteUMAPTask(final ScNVManager manager) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		advancedParameters = new AdvancedRemoteParameters();
 	}
@@ -74,7 +68,7 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 
 	@ProvidesTitle
 	public String getName() { return NAME; }
-	
+
 	public void run(TaskMonitor monitor) {
 		monitor.setTitle(NAME);
 		monitor.setStatusMessage("Running " + NAME + " on server");
@@ -83,21 +77,7 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
-    /*
-		// Get the MatrixMarket matrix
-		Matrix mtx = exp.getMatrix();
-		if (!(mtx instanceof MatrixMarket)) {
-			monitor.showMessage(TaskMonitor.Level.ERROR,"Matrix must be of type MatrixMarket");
-			return;
-		}
-		MatrixMarket mmtx = (MatrixMarket)mtx;
-
-		if (!mmtx.hasCache()) {
-			createCache(mmtx, exp);
-		}
-		File expFile = mmtx.getMatrixCache();
-    */
-		String url = HTTPUtils.getWebServicesURL("umap", exp, 
+		String url = HTTPUtils.getWebServicesURL("umap", exp,
 		                                         "n_neighbors="+n_neighbors+"&min_dist="+min_dist+
 		                                         "&"+advancedParameters.getArgs());
 
@@ -110,7 +90,7 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 			}
 			embedding = createEmbedding(lines);
 			scale(embedding); // Scale everything between 0 and 1 so that it appears unitless
-      updateCellPlot(exp, "UMAP");
+			updateCellPlot(exp, "UMAP");
 		} catch (Exception e) {
 			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: UMAP failed"+e.toString());
 			return;

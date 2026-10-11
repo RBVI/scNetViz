@@ -12,8 +12,8 @@ public class VpTree<StorageType> {
 
 	DataPoint [] _items;
 	Node _root;
-	Distance distance; 
-	
+	Distance distance;
+
 	public VpTree() {
 		distance = new EuclideanDistance();
 	}
@@ -29,30 +29,30 @@ public class VpTree<StorageType> {
 
 	public void search(DataPoint target, int k, List<DataPoint> results, List<Double> distances) {
 		// Use a priority queue to store intermediate results on
-		// Javas prio heap is by default in ascending order, we want descending... 
+		// Javas prio heap is by default in ascending order, we want descending...
 		PriorityQueue<HeapItem> heap = new PriorityQueue<HeapItem>(k,new Comparator<HeapItem>() {
 			@Override
 			public int compare(HeapItem o1, HeapItem o2) {
 				return -1 * o1.compareTo(o2);
 			}
-		}); 
-        
+		});
+
         // Variable that tracks the distance to the farthest point in our results
         double tau = Double.MAX_VALUE;
-        
+
         // Perform the search
        _root.search(_root, target, k, heap, tau);
-        
+
         // Gather final results
-        results.clear(); 
+        results.clear();
         distances.clear();
         while(!heap.isEmpty()) {
             results.add(_items[heap.peek().index]);
             distances.add(heap.peek().dist);
             heap.remove();
         }
-        
-        // Results are in reverse order 
+
+        // Results are in reverse order
         Collections.reverse(results);
         Collections.reverse(distances);
 	}
@@ -90,7 +90,7 @@ public class VpTree<StorageType> {
 		// Return result
 		return node;
 	}
-	
+
 	protected VpTree<StorageType>.Node createNode() {
 		return new Node();
 	}
@@ -98,7 +98,7 @@ public class VpTree<StorageType> {
 	public Node getRoot() {
 		return _root;
 	}
-	
+
 	// Quick and dirty... optimize later :D
 	static void nth_element(DataPoint [] array, int low, int mid, int high,
 			DistanceComparator distanceComparator) {
@@ -111,7 +111,7 @@ public class VpTree<StorageType> {
 			array[low+i] = tmp[i];
 		}
 	}
-	
+
 	static void nth_element(int [] array, int low, int mid, int high) {
 		int [] tmp = new int[high-low];
 		for (int i = 0; i < tmp.length; i++) {
@@ -126,7 +126,7 @@ public class VpTree<StorageType> {
 	public double distance(DataPoint dataPoint1, DataPoint dataPoint2) {
 		return distance.distance(dataPoint1, dataPoint2);
 	}
-	
+
 	private void swap(DataPoint [] items, int idx1,int idx2) {
 		DataPoint dp = items[idx1];
 		items[idx1] = items[idx2];
@@ -139,17 +139,17 @@ public class VpTree<StorageType> {
     	double dist;
     	HeapItem( int index, double dist) {
     		this.index = index;
-    		this.dist = dist; 
+    		this.dist = dist;
     	}
 
     	@Override
 		public int compareTo(HeapItem o) {
 			return dist < o.dist ? -1 : (dist > o.dist ? 1 : 0);
 		}
-    	
+
     	@Override
     	public String toString() {
-    		return "HeapItem (index=" + index + ",dist=" + dist + ")"; 
+    		return "HeapItem (index=" + index + ",dist=" + dist + ")";
     	}
     };
 
@@ -158,12 +158,12 @@ public class VpTree<StorageType> {
 		double threshold;
 		protected Node left;
 		protected Node right;
-		
+
 		@Override
 		public String toString() {
 			return "Node(id=" + index + ")";
 		}
-		
+
 		public Node getLeft() {
 			return left;
 		}
@@ -172,7 +172,7 @@ public class VpTree<StorageType> {
 			return right;
 		}
 
-		// Helper function that searches the tree    
+		// Helper function that searches the tree
 		double search(Node node, DataPoint target, int k, Queue<HeapItem> heap, double _tau)
 		{
 			if(node == null) return _tau;     // indicates that we're done here

@@ -3,7 +3,6 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.hca;
 import java.io.File;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +14,6 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskMonitor;
 
@@ -27,7 +25,6 @@ import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.tasks.HCAListEntriesTaskFactory;
-// import edu.ucsf.rbvi.scNetViz.internal.sources.hca.tasks.HCALoadExperimentTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.tasks.HCAShowEntriesTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.view.HCAEntryFrame;
 
@@ -37,10 +34,7 @@ import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
 import static org.cytoscape.work.ServiceProperties.COMMAND_SUPPORTS_JSON;
 import static org.cytoscape.work.ServiceProperties.COMMAND_EXAMPLE_JSON;
 
-import static org.cytoscape.work.ServiceProperties.ID;
-import static org.cytoscape.work.ServiceProperties.IN_MENU_BAR;
 import static org.cytoscape.work.ServiceProperties.IN_TOOL_BAR;
-import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_BEFORE;
 import static org.cytoscape.work.ServiceProperties.LARGE_ICON_URL;
 import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
@@ -48,6 +42,10 @@ import static org.cytoscape.work.ServiceProperties.TITLE;
 import static org.cytoscape.work.ServiceProperties.TOOL_BAR_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.TOOLTIP;
 
+/**
+ * {@link Source} for the Human Cell Atlas.  Note: this source is currently not
+ * registered in {@code CyActivator}, so none of the code in this package is in use.
+ */
 public class HCASource implements Source {
 	public static String HCA_PROJECT_URL = "https://service.azul.data.humancellatlas.org/index/projects?catalog=dcp1&";
 
@@ -94,14 +92,13 @@ public class HCASource implements Source {
 
 			scNVManager.registerService(new HCAListEntriesTaskFactory(manager, this), TaskFactory.class, props);
 		}
-		
+
 		{
 			Properties props = new Properties();
 			props.put(COMMAND_NAMESPACE, "scnetviz");
 			props.put(COMMAND_DESCRIPTION, "Load an experiment from the Human Cell Atlas matrix service");
 			props.put(COMMAND, "load hca experiment");
 			props.put(COMMAND_SUPPORTS_JSON, "true");
-			// scNVManager.registerService(new HCALoadExperimentTaskFactory(manager, this), TaskFactory.class, props);
 		}
 
 	}
@@ -111,33 +108,32 @@ public class HCASource implements Source {
 
 	public void loadHCAEntries(TaskMonitor taskMonitor) {
 		if (metadataMap.size() > 0) return;
-		// String query = "filters="+URLEncoder.encode("{\"file\":{\"fileFormat\":{\"is\":[\"matrix\"]}}}");
 		String query = "filters="+URLEncoder.encode("{\"fileFormat\":{\"is\":[\"matrix\"]}}");
 		try {
 			JSONObject json = HTTPUtils.fetchJSON(HCA_PROJECT_URL+query, taskMonitor);
 			JSONArray hits = (JSONArray) json.get("hits");
-      while (json.containsKey("pagination") && 
-             ((JSONObject)json.get("pagination")).containsKey("next") && 
+			while (json.containsKey("pagination") &&
+             ((JSONObject)json.get("pagination")).containsKey("next") &&
              ((JSONObject)json.get("pagination")).get("next") != null) {
-			  json = HTTPUtils.fetchJSON(((JSONObject)json.get("pagination")).get("next").toString(), taskMonitor);
-        hits.addAll((JSONArray)json.get("hits"));
-      }
+				json = HTTPUtils.fetchJSON(((JSONObject)json.get("pagination")).get("next").toString(), taskMonitor);
+				hits.addAll((JSONArray)json.get("hits"));
+			}
 			for (Object hit: hits) {
 				// For some reason, even though we only ask for projects with matrix files, we get others also
 				if (HCAMetadata.hasMatrix((JSONObject)hit)) {
-          List<String> organs = HCAMetadata.getOrgans((JSONObject)hit);
-          for (String organ: organs) {
-					  HCAMetadata entry = new HCAMetadata(organ, (JSONObject)hit);
-            if (entry.get(HCAMetadata.MATRIX) != null)
-					    metadataMap.put((String)entry.get(Metadata.ACCESSION), entry);
-          }
+					List<String> organs = HCAMetadata.getOrgans((JSONObject)hit);
+					for (String organ: organs) {
+						HCAMetadata entry = new HCAMetadata(organ, (JSONObject)hit);
+						if (entry.get(HCAMetadata.MATRIX) != null)
+							metadataMap.put((String)entry.get(Metadata.ACCESSION), entry);
+					}
 				}
 			}
 		} catch (Exception e) {
-      e.printStackTrace();
+			e.printStackTrace();
 			taskMonitor.showMessage(TaskMonitor.Level.ERROR, "Exception reading HCA experiment list: "+e.getMessage());
 		}
-  }
+	}
 
 	public List<String> getAccessions() {
 		if (metadataMap.size() == 0)
@@ -184,7 +180,7 @@ public class HCASource implements Source {
 			entryFrame.setVisible(true);
 		} else if (entryFrame != null)
 			entryFrame.setVisible(false);
-		
+
 	}
 
 	public Experiment loadExperimentFromSession(JSONObject jsonExperiment, Map<String, File> fileMap) {

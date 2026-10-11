@@ -61,9 +61,9 @@ import org.cytoscape.work.TaskMonitor;
 /**
 *
 * Author: Leif Jonsson (leif.jonsson@gmail.com)
-* 
-* This is a Java implementation of van der Maaten and Hintons t-sne 
-* dimensionality reduction technique that is particularly well suited 
+*
+* This is a Java implementation of van der Maaten and Hintons t-sne
+* dimensionality reduction technique that is particularly well suited
 * for the visualization of high-dimensional datasets
 *
 */
@@ -87,13 +87,13 @@ public class FastTSne implements TSne {
 		}
 		return matrix;
 	}
-	
+
 	//
 	@Override
 	public double [][] tsne(TSneConfiguration config, TaskMonitor monitor) {
 		double[][] X      = config.getXin();
 		int no_dims       = config.getOutputDims();
-		int initial_dims  = config.getInitialDims(); 
+		int initial_dims  = config.getInitialDims();
 		double perplexity = config.getPerplexity();
 		int max_iter      = config.getMaxIter();
 		boolean use_pca   = config.usePca();
@@ -140,7 +140,7 @@ public class FastTSne implements TSne {
 			return null;
 
 		// writeMatrix("X", X);
-		
+
 		// Compute P-values
 		// System.out.println("Calculating P values");
 		DMatrixRMaj P;
@@ -169,7 +169,7 @@ public class FastTSne implements TSne {
 		DMatrixRMaj L        = new DMatrixRMaj(P); // L = n x n
 		DMatrixRMaj logdivide = new DMatrixRMaj(P.numRows,P.numCols);
 		DMatrixRMaj diag     = new DMatrixRMaj(fillMatrix(L.numRows,L.numCols,0.0));
-		
+
 		transpose(P,Ptr);
 		addEquals(P,Ptr);
 		// writeMatrix("P2", P);
@@ -180,7 +180,7 @@ public class FastTSne implements TSne {
 
 		if (config.cancelled())
 			return null;
-		
+
 		monitor.showMessage(TaskMonitor.Level.INFO, "Y:Shape is = " + Y.getNumRows() + " x " + Y.getNumCols());
 
 		DMatrixRMaj sqed  = new DMatrixRMaj(Y.numRows,Y.numCols);
@@ -190,7 +190,7 @@ public class FastTSne implements TSne {
 
 		//System.out.println("Created sum_Y: ("+
 		//                   ""+sum_Y.numRows+","+sum_Y.numCols+")");
-		
+
 		double progress = 0.0;
 		for (int iter = 0; iter < max_iter && !abort; iter++) {
 			if (config.cancelled())
@@ -211,7 +211,7 @@ public class FastTSne implements TSne {
 			addRowVector(Ysqlmul, sum_Y);
 			transpose(Ysqlmul);
 			addRowVector(Ysqlmul, sum_Y);
-			
+
 			add(Ysqlmul, 1.0);
 			divide(1.0,Ysqlmul);
 			num.set(Ysqlmul);
@@ -220,7 +220,7 @@ public class FastTSne implements TSne {
 
 			maximize(Q, 1e-12);
 			// writeMatrix("Q", Q);
-			
+
 			// Compute gradient
 			subtract(P, Q, L);
 			elementMult(L, num);
@@ -233,30 +233,29 @@ public class FastTSne implements TSne {
 			subtract(diag, L, L);
 			mult(L, Y, dY);
 			scale(4.0, dY);
-			
+
 			// Perform the update
 			if (iter < 20)
 				momentum = initial_momentum;
 			else
 				momentum = final_momentum;
-			
+
 			boolean [][] boolMtrx = equal(biggerThan(dY,0.0),biggerThan(iY,0.0));
-			
-			
+
 			setData(btNeg, abs(negate(boolMtrx)));
 			setData(bt, abs(boolMtrx));
-			
+
 			DMatrixRMaj gainsSmall = new DMatrixRMaj(gains);
 			DMatrixRMaj gainsBig   = new DMatrixRMaj(gains);
 			add(gainsSmall,0.2);
 			scale(0.8,gainsBig);
-			
+
 			elementMult(gainsSmall, btNeg);
 			elementMult(gainsBig, bt);
 			add(gainsSmall,gainsBig,gains);
 
 			assignAllLessThan(gains, min_gain, min_gain);
-			
+
 			scale(momentum,iY);
 			DMatrixRMaj gainsdY = new DMatrixRMaj(gains.numRows,dY.numCols);
 			elementMult(gains , dY, gainsdY);
@@ -300,7 +299,7 @@ public class FastTSne implements TSne {
 		// Return solution
 		return extractDoubleArray(Y);
 	}
-	
+
 	public R Hbeta (double [][] D, double beta, int index){
 		DMatrixRMaj P  = new DMatrixRMaj(D);
 		// if (index == 0)
@@ -368,9 +367,9 @@ public class FastTSne implements TSne {
 			R hbeta;
 			try {
 			 	hbeta	= Hbeta(Di, beta[i], i);
-			} catch (Exception e) { 
+			} catch (Exception e) {
 				// writeMatrix("Di-"+i, Di);
-				// e.printStackTrace(); 
+				// e.printStackTrace();
 				throw e;
 			}
 			double H = hbeta.H;
@@ -386,13 +385,13 @@ public class FastTSne implements TSne {
 					betamin = beta[i];
 					if (Double.isInfinite(betamax))
 						beta[i] = beta[i] * 2;
-					else 
+					else
 						beta[i] = (beta[i] + betamax) / 2;
 				} else{
 					betamax = beta[i];
-					if (Double.isInfinite(betamin))  
+					if (Double.isInfinite(betamin))
 						beta[i] = beta[i] / 2;
-					else 
+					else
 						beta[i] = ( beta[i] + betamin) / 2;
 				}
 
@@ -438,7 +437,7 @@ public class FastTSne implements TSne {
 			e.printStackTrace(System.out);
 		}
 	}
-	
+
 	public static String printMatrix(double[][] matrix) {
 		StringBuilder sb = new StringBuilder();
 		int nRows = matrix.length;
@@ -473,7 +472,7 @@ public class FastTSne implements TSne {
 			e.printStackTrace(System.out);
 		}
 	}
-	
+
 	public static String printMatrix(double[] array) {
 		StringBuilder sb = new StringBuilder();
 		int nRows = array.length;
@@ -486,7 +485,7 @@ public class FastTSne implements TSne {
     return sb.toString();
 
 	}
-	
+
 	public static void writeMatrix(String fileName, DMatrixRMaj matrix) {
 		String filePath = "/tmp/" + fileName;
 		try{
@@ -528,6 +527,5 @@ public class FastTSne implements TSne {
 		bigDecimal = bigDecimal.setScale(numberOfDigitsAfterDecimalPoint, BigDecimal.ROUND_HALF_UP);
 		return bigDecimal.doubleValue();
 	}
-
 
 }
