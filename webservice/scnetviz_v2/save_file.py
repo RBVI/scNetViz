@@ -15,6 +15,12 @@ class SaveFile:
             resp.text = '{"error":"both source and accession must be specified"}'
             return
 
+        matrixFile = req.get_param('file')
+        if not hasattr(matrixFile, 'file'):
+            resp.status = falcon.HTTP_400
+            resp.text = '{"error":"no matrix file in request"}'
+            return
+
         print ("Unzipping %s"%matrixFile.file)
         matrix = zipfile.ZipFile(matrixFile.file, 'r')
         matrix.extractall(self.manager.get_fetch_path())

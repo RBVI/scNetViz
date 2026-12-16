@@ -19,6 +19,7 @@ import org.apache.http.entity.StringEntity;
 import org.apache.http.entity.mime.MultipartEntityBuilder;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.util.EntityUtils;
 
 import org.apache.log4j.Logger;
 
@@ -30,7 +31,9 @@ import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
+import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
+import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 
 /**
  * HTTP helpers for talking to the EBI Expression Atlas and to the scNetViz web
@@ -146,7 +149,8 @@ public class HTTPUtils {
 		int statusCode = response1.getStatusLine().getStatusCode();
 		if (statusCode != 200 && statusCode != 202) {
 			monitor.showMessage(TaskMonitor.Level.ERROR, "Got "+
-			                    response1.getStatusLine().getStatusCode()+" code from server");
+			                    response1.getStatusLine().getStatusCode()+" code from server: "+
+			                    EntityUtils.toString(response1.getEntity()));
 			return null;
 		}
 		BufferedReader reader = new BufferedReader(new InputStreamReader(response1.getEntity().getContent()));
@@ -181,7 +185,8 @@ public class HTTPUtils {
 		CloseableHttpResponse response1 = httpclient.execute(httpGet);
 		int statusCode = response1.getStatusLine().getStatusCode();
 		if (statusCode != 200 && statusCode != 202) {
-			monitor.showMessage(TaskMonitor.Level.ERROR, "Got "+
+			if (monitor != null)
+				monitor.showMessage(TaskMonitor.Level.ERROR, "Got "+
 			                    response1.getStatusLine().getStatusCode()+" code from server");
 			return null;
 		}
@@ -231,6 +236,41 @@ public class HTTPUtils {
 			url += "?"+args;
 		}
 		return url;
+	}
+
+	/**
+	 * Ask the web service whether it already has the matrix for an experiment.
+	 *
+	 * @param exp the experiment
+	 * @param genes the number of genes we expect
+	 * @param cells the number of cells we expect
+	 * @return true if the service has a matrix of that size; false if not, or on any error
+	 */
+	public static boolean serverHasMatrix(Experiment exp, int genes, int cells) {
+		try {
+			JSONObject info = fetchJSON(getWebServicesURL("info", exp, null), null);
+			return info != null &&
+			       Long.valueOf(genes).equals(info.get("genes")) &&
+			       Long.valueOf(cells).equals(info.get("cells"));
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Make sure the web service has the matrix for an experiment before asking it
+	 * to do a calculation.
+	 *
+	 * @param exp the experiment
+	 * @param monitor monitor for status and error messages
+	 * @return true if the service has the matrix
+	 */
+	public static boolean uploadMatrix(Experiment exp, TaskMonitor monitor) {
+		if (!(exp.getMatrix() instanceof MatrixMarket)) return true;
+		monitor.setStatusMessage("Sending matrix to server");
+		// Atlas accessions always refer to the same data; file names might not
+		boolean checkServer = exp.getSource() instanceof GXASource;
+		return ((MatrixMarket)exp.getMatrix()).upload(exp, checkServer, monitor);
 	}
 
 	/**

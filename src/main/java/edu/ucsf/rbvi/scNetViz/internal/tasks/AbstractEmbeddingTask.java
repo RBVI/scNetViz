@@ -10,8 +10,6 @@ import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.json.JSONResult;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
@@ -67,10 +65,10 @@ abstract public class AbstractEmbeddingTask extends AbstractTask implements Obse
 	 * @param values the embedding to scale
 	 */
 	public void scale(Map<String, double[]> values) {
-		double xMax = Double.MIN_VALUE;
-		double xMin = Double.MAX_VALUE;
-		double yMax = Double.MIN_VALUE;
-		double yMin = Double.MAX_VALUE;
+		double xMax = Double.NEGATIVE_INFINITY;
+		double xMin = Double.POSITIVE_INFINITY;
+		double yMax = Double.NEGATIVE_INFINITY;
+		double yMin = Double.POSITIVE_INFINITY;
 		for (String cell: values.keySet()) {
 			double[] coords = values.get(cell);
 			xMin = Math.min(xMin, coords[0]);
@@ -85,25 +83,6 @@ abstract public class AbstractEmbeddingTask extends AbstractTask implements Obse
 			double[] coords = values.get(cell);
 			coords[0] = (coords[0]-xMin)/xScale;
 			coords[1] = (coords[1]-yMin)/yScale;
-		}
-	}
-
-	/**
-	 * Write the matrix cache file and wait until it is ready.
-	 *
-	 * @param mmtx the matrix
-	 * @param exp the experiment
-	 */
-	protected void createCache(MatrixMarket mmtx, Experiment exp) {
-		String source = exp.getSource().getName();
-		String accession = exp.getMetadata().get(Metadata.ACCESSION).toString();
-		mmtx.createCache(source, accession);
-		while (!mmtx.hasCache()) {
-			try {
-				Thread.sleep(500);
-			} catch (Exception e) {
-				break;
-			}
 		}
 	}
 

@@ -11,9 +11,7 @@ import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileCategory;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
@@ -77,16 +75,11 @@ public class RemoteLeidenTask extends AbstractEmbeddingTask implements Observabl
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
-		Matrix mtx = exp.getMatrix();
-		if ((mtx instanceof MatrixMarket)) {
-			try {
-				while (!((MatrixMarket)mtx).cacheSent())
-					Thread.sleep(1000);
-			} catch (Exception e) {
-				monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Sleep interrupted!");
-				return;
-			}
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Calculation failed: unable to send matrix to server");
+			return;
 		}
+		monitor.setStatusMessage("Running " + NAME + " on server");
 
 		String url = HTTPUtils.getWebServicesURL("leiden", exp,
 		                                         "n_neighbors="+n_neighbors+

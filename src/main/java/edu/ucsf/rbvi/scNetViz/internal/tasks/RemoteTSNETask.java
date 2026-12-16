@@ -92,6 +92,12 @@ public class RemoteTSNETask extends AbstractEmbeddingTask {
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: t-SNE failed: unable to send matrix to server");
+			return;
+		}
+		monitor.setStatusMessage("Running " + NAME + " on server");
+
 		String query = "perplexity="+perplexity+"&early_exaggeration="+early_exaggeration;
 		if (n_pcs >= 0) query += "&n_pcs="+n_pcs;
 		query += "&"+advancedParameters.getArgs();

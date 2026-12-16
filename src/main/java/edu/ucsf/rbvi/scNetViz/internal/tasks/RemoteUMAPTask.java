@@ -77,6 +77,12 @@ public class RemoteUMAPTask extends AbstractEmbeddingTask implements ObservableT
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: UMAP failed: unable to send matrix to server");
+			return;
+		}
+		monitor.setStatusMessage("Running " + NAME + " on server");
+
 		String url = HTTPUtils.getWebServicesURL("umap", exp,
 		                                         "n_neighbors="+n_neighbors+"&min_dist="+min_dist+
 		                                         "&"+advancedParameters.getArgs());

@@ -45,7 +45,6 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 public class GXAExperiment implements Experiment {
 	public static String RESULTS_URL = "https://www.ebi.ac.uk/gxa/sc/experiments/%s/Results";
 	public static String GXA_MTX_URI = "https://www.ebi.ac.uk/gxa/sc/experiment/%s/download/zip?fileType=normalised";
-	public static String SERVICES_URI = "https://webservices.rbvi.ucsf.edu/scnetviz/api/v2/fetch/GXA/%s";
 	final Logger logger;
 
 	String accession = null;
@@ -142,9 +141,6 @@ public class GXAExperiment implements Experiment {
 		// IMPORTANT!  We need to do a gc here to avoid any pauses later
 		Runtime.getRuntime().gc();
 
-		// Spawn off a thread to cache this accession on the server
-		cacheAccession();
-
 		// See how many cells we have.  For really large matrices, we want to "peak" first and
 		// preallocate our arrays.
 		int assays = ((Long)gxaMetadata.get(GXAMetadata.ASSAYS)).intValue();
@@ -157,6 +153,8 @@ public class GXAExperiment implements Experiment {
 
 		scNVManager.addExperiment(accession, this);
 
+		// Start uploading the matrix for the remote calculations
+		uploadMatrix();
 	}
 
 	private void fetchAccession(TaskMonitor monitor, String fetchString, boolean peak) {
@@ -230,8 +228,14 @@ public class GXAExperiment implements Experiment {
 		// Sanity check
 	}
 
-	private void cacheAccession() {
-		new Thread(new CacheExperimentThread()).start();
+	/**
+	 * Upload the matrix to the scNetViz web service in the background.  We send our
+	 * copy because EBI refuses downloads from the service itself.
+	 */
+	private void uploadMatrix() {
+		final MatrixMarket matrix = mtx;
+		if (matrix != null)
+			new Thread(() -> matrix.upload(this, true, null)).start();
 	}
 
 	public void fetchClusters () {
@@ -472,30 +476,6 @@ public class GXAExperiment implements Experiment {
 		@Override
 		public void run() {
 			categories.set(1, GXADesign.fetchDesign(scNVManager, accession, gxaExperiment, null));
-		}
-	}
-
-	/**
-	 * Background thread that asks the scNetViz web service to cache this experiment.
-	 */
-	class CacheExperimentThread implements Runnable {
-		@Override
-		public void run() {
-			String fetchString = String.format(SERVICES_URI, accession);
-			try {
-				CloseableHttpClient httpclient = HttpClients.createDefault();
-				RequestConfig config = RequestConfig.custom()
-                .setSocketTimeout(60*1000)
-                .build();
-				HttpGet httpGet = new HttpGet(fetchString);
-				httpGet.setConfig(config);
-				CloseableHttpResponse response1 = httpclient.execute(httpGet);
-				if (response1.getStatusLine().getStatusCode() == 200) {
-					return;
-				}
-			} catch (Exception e) {
-				e.printStackTrace();
-			}
 		}
 	}
 }

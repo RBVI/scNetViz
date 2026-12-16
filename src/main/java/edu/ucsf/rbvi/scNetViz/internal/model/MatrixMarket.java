@@ -1,5 +1,6 @@
 package edu.ucsf.rbvi.scNetViz.internal.model;
 
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -26,9 +27,12 @@ import org.cytoscape.model.CyTable;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
+import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.IntegerMatrix;
+import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
+import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.MatrixUtils;
 
 /**
@@ -38,9 +42,9 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.MatrixUtils;
  * real values.  Row (gene) and column (cell) labels come from separate
  * .mtx_rows/.mtx_cols tables.
  * <p>
- * The matrix can also write a zipped copy of itself to a temporary file (the
- * "cache"), which is what gets uploaded to the scNetViz web service for the
- * remote UMAP, t-SNE, graph layout, and clustering calculations.
+ * The matrix can also upload a zipped copy of itself to the scNetViz web
+ * service (see {@link #upload}) for the remote UMAP, t-SNE, graph layout, and
+ * clustering calculations.
  */
 public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerMatrix {
 	public static String HEADER = "%%MatrixMarket";
@@ -163,10 +167,7 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	private List<String[]> colTable;
 	private BitSet controls;
 
-	private File cacheFile = null;
-	private boolean haveCache = false;
-	private boolean cacheSent = false;
-	private boolean cacheCreateInProgress = false;
+	private boolean uploaded = false;
 
 	public MatrixMarket(final ScNVManager manager) {
 		this(manager, null, null);
@@ -235,22 +236,40 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		return Double.class;
 	}
 
-	public boolean hasCache() { return haveCache; }
-	public boolean cacheSent() { return cacheSent; }
-	public void cacheSent(boolean sent) { cacheSent = sent; }
-	public File getMatrixCache() { return cacheFile; }
-
 	/**
-	 * Write a zipped copy of the matrix to a temporary file in a background thread.
-	 * Use {@link #hasCache} to see when it is ready and {@link #getMatrixCache} to get it.
+	 * Make sure the scNetViz web service has a copy of this matrix, uploading it
+	 * if necessary.  If another thread is already uploading the matrix, this waits
+	 * for it to finish.  A failed upload is tried again on the next call.
 	 *
-	 * @param source the source name
-	 * @param accession the experiment accession
+	 * @param exp the experiment this matrix belongs to
+	 * @param checkServer if true, skip the upload when the service already has a
+	 * matrix of the same size for this accession.  Only use this for sources whose
+	 * accessions always refer to the same data.
+	 * @param monitor monitor for error messages, may be null
+	 * @return true if the service has the matrix
 	 */
-	public void createCache(String source, String accession) {
-		if (cacheCreateInProgress) return;
-		Thread t = new Thread(new CreateMTXCache(source, accession));
-		t.start();
+	public synchronized boolean upload(Experiment exp, boolean checkServer, TaskMonitor monitor) {
+		if (uploaded) return true;
+
+		if (checkServer && HTTPUtils.serverHasMatrix(exp, nRows, nCols)) {
+			uploaded = true;
+			return true;
+		}
+
+		File zipFile = null;
+		try {
+			zipFile = File.createTempFile("scNetViz-", ".tmp.zip");
+			zipFile.deleteOnExit();
+			writeZip(zipFile, exp.getSource().getName()+"/"+exp.getMetadata().get(Metadata.ACCESSION));
+			uploaded = HTTPUtils.postFile(HTTPUtils.getWebServicesURL("save", exp, null), zipFile, monitor) != null;
+		} catch (Exception e) {
+			Logger.getLogger(CyUserLog.NAME).error("Unable to upload matrix to the scNetViz web service: "+e.toString());
+			if (monitor != null)
+				monitor.showMessage(TaskMonitor.Level.ERROR, "Unable to upload matrix: "+e.toString());
+		} finally {
+			if (zipFile != null) zipFile.delete();
+		}
+		return uploaded;
 	}
 
 	/**
@@ -994,55 +1013,22 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	/**
-	 * Writes the matrix and its row and column labels to a temporary zip file.
+	 * Write the matrix and its row and column labels to a zip file, using the
+	 * file names the web service expects.
 	 */
-	class CreateMTXCache implements Runnable {
-		String source;
-		String accession;
-		public CreateMTXCache(String source, String accession) {
-			this.source = source;
-			this.accession = accession;
-		}
+	private void writeZip(File zipFile, String path) throws IOException {
+		try (ZipOutputStream outStream = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
+			outStream.putNextEntry(new ZipEntry(path+"/matrix.mtx"));
+			writeMTX(null, outStream);
+			outStream.closeEntry();
 
-		public void run() {
-			cacheCreateInProgress = true;
-			Logger logger = Logger.getLogger(CyUserLog.NAME);
-			try {
-				// Create temp file (set to remove on exit)
-				cacheFile = File.createTempFile("scNetViz-", ".tmp.zip");
-				cacheFile.deleteOnExit();
+			outStream.putNextEntry(new ZipEntry(path+"/genes.tsv"));
+			CSVWriter.writeCSV(outStream, rowTable);
+			outStream.closeEntry();
 
-				// Create zip stream
-				ZipOutputStream outStream  = new ZipOutputStream(new FileOutputStream(cacheFile));
-				// write our mtx file
-				{
-					ZipEntry mtxEntry = new ZipEntry(source+"/"+accession+"/matrix.mtx");
-					outStream.putNextEntry(mtxEntry);
-					writeMTX(null, outStream);
-					outStream.closeEntry();
-				}
-				// write our row file
-				{
-					ZipEntry rowEntry = new ZipEntry(source+"/"+accession+"/genes.tsv");
-					outStream.putNextEntry(rowEntry);
-					CSVWriter.writeCSV(outStream, rowTable);
-					outStream.closeEntry();
-				}
-				// write our column file
-				{
-					ZipEntry colEntry = new ZipEntry(source+"/"+accession+"/barcodes.tsv");
-					outStream.putNextEntry(colEntry);
-					CSVWriter.writeCSV(outStream, colTable);
-					outStream.closeEntry();
-				}
-				outStream.close();
-				logger.info("Created matrix cache file: "+cacheFile.toString());
-
-				haveCache = true;
-			} catch (Exception e) {
-				logger.error("Unable to create cache file: "+e.toString());
-			}
-			cacheCreateInProgress = false;
+			outStream.putNextEntry(new ZipEntry(path+"/barcodes.tsv"));
+			CSVWriter.writeCSV(outStream, colTable);
+			outStream.closeEntry();
 		}
 	}
 }

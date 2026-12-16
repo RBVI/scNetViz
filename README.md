@@ -59,7 +59,7 @@ in the background (`Species.loadSpecies`).
 | `Source` | A provider of experiments (`GXASource`, `FileSource`). Also rebuilds its experiments when a session is loaded. |
 | `Experiment` | One single-cell experiment: the expression `Matrix`, its `Category` list, `Metadata`, the latest `DifferentialExpression`, and the current cell embedding. |
 | `Matrix` | A labeled 2-D matrix; `DoubleMatrix`, `IntegerMatrix` and `StringMatrix` add typed access. `SimpleMatrix` is the shared base class. |
-| `MatrixMarket` | The expression matrix, read from Matrix Market (`.mtx`) files with separate row (gene) and column (cell) label files. ERCC spike-in rows are treated as controls and left out of the analysis. It can write a zipped copy of itself (the "cache") to upload to the web service. |
+| `MatrixMarket` | The expression matrix, read from Matrix Market (`.mtx`) files with separate row (gene) and column (cell) label files. ERCC spike-in rows are treated as controls and left out of the analysis. It can upload a zipped copy of itself to the web service (`upload`). |
 | `Category` / `AbstractCategory` | Groups the cells. Each category row is one grouping (e.g. one value of k), each column a cell. `AbstractCategory` computes and caches the per-group statistics (means, detection rates, log fold changes, Mann-Whitney p-values) on a thread pool. |
 | `DifferentialExpression` | The result of a differential expression run for one category row: per gene and per group, mean, detection rate, mean of detected values, log2FC, p-value, and Benjamini-Hochberg FDR. |
 | `ScNVManager` | The central object: registered sources, loaded experiments and their windows, settings (`ScNVSettings`), and wrappers for Cytoscape services, task execution, and command execution. |
@@ -69,8 +69,7 @@ in the background (`Species.loadSpecies`).
 * `sources/gxa`: the Single Cell Expression Atlas. `GXASource` fetches the list
   of experiments as JSON and shows them in `GXAEntryFrame`. `GXAExperiment`
   downloads the normalized matrix plus the Atlas clusters (`GXACluster`) and
-  experimental design (`GXADesign`), and asks the web service to cache the
-  experiment so later remote calculations are fast.
+  experimental design (`GXADesign`).
 * `sources/file`: local files. `FileExperiment` reads a matrix and its label
   files from a directory, zip, or (gzipped) tar file; `FileCategory` reads a
   category from a delimited file and is also used for the clusterings returned
@@ -116,6 +115,10 @@ automation and scripting.
 
 Remote calculations go through `HTTPUtils.getWebServicesURL()`, which builds
 URLs of the form `https://webservices.rbvi.ucsf.edu/scnetviz/api/v2/<command>/<source>/<accession>`.
+Before each calculation `HTTPUtils.uploadMatrix` makes sure the service has the
+matrix (`save`); the upload is started in the background when an experiment is
+loaded. Atlas matrices are uploaded by the app too, because EBI refuses downloads
+from the service.
 The service itself is in `webservice/scnetviz_v2` (a Falcon app using
 scanpy), with routes for `umap`, `tsne`, `drawgraph`, `louvain`, `leiden`,
 and for loading and caching matrices.

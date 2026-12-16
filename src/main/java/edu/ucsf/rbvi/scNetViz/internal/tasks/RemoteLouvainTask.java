@@ -75,6 +75,12 @@ public class RemoteLouvainTask extends AbstractEmbeddingTask implements Observab
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Calculation failed: unable to send matrix to server");
+			return;
+		}
+		monitor.setStatusMessage("Running " + NAME + " on server");
+
 		String url = HTTPUtils.getWebServicesURL("louvain", exp,
 		                                         "n_neighbors="+n_neighbors+
 		                                         "&"+advancedParameters.getArgs());

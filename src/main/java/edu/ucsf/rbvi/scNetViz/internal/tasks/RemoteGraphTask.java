@@ -74,6 +74,12 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Graph failed: unable to send matrix to server");
+			return;
+		}
+		monitor.setStatusMessage("Running " + NAME + " on server");
+
 		// Split off the explanatory text
 		String type = layout.getSelectedValue().split(" ")[0];
 
