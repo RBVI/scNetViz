@@ -91,6 +91,23 @@ public class ExpressionData {
 		}
 	}
 
+	/** @return true if these are all whole numbers, and none of them are negative */
+	boolean isCounts() {
+		for (double value: values)
+			if (value < 0.0 || value != Math.rint(value)) return false;
+		return true;
+	}
+
+	/** Scale the values so that each cell has the same total */
+	void normalize(double total) {
+		for (int cell = 0; cell < starts.length-1; cell++) {
+			double sum = 0.0;
+			for (int i = starts[cell]; i < starts[cell+1]; i++) sum += values[i];
+			if (sum <= 0.0) continue;
+			for (int i = starts[cell]; i < starts[cell+1]; i++) values[i] *= total/sum;
+		}
+	}
+
 	/** Remove cells that don't have any values, such as empty droplets */
 	void removeEmptyCells() {
 		int count = 0;

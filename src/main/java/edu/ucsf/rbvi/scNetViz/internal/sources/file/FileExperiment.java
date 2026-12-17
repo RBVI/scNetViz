@@ -40,7 +40,7 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.LogUtils;
 
 /**
- * An {@link Experiment} read from local files.
+ * An {@link Experiment} read from local files, which another source may have downloaded.
  */
 public class FileExperiment implements Experiment {
 	final Logger logger;
@@ -57,7 +57,7 @@ public class FileExperiment implements Experiment {
 
 	final ScNVManager scNVManager;
 	final FileExperiment fileExperiment;
-	final FileSource source;
+	final Source source;
 	final FileMetadata fileMetadata;
 	DifferentialExpression diffExp = null;
 	FileExperimentTableModel tableModel = null;
@@ -65,7 +65,7 @@ public class FileExperiment implements Experiment {
 	int rowIndexKey = 1;
 	int columnIndexKey = 1;
 
-	public FileExperiment (ScNVManager manager, FileSource source, FileMetadata metadata) {
+	public FileExperiment (ScNVManager manager, Source source, FileMetadata metadata) {
 		this.scNVManager = manager;
 		logger = Logger.getLogger(CyUserLog.NAME);
 		this.fileExperiment = this;
@@ -224,7 +224,7 @@ public class FileExperiment implements Experiment {
 	}
 
 	/** Use data that was read from another format */
-	private void setData(ExpressionData data, String name, TaskMonitor monitor) {
+	void setData(ExpressionData data, String name, TaskMonitor monitor) {
 		mtx = data.createMatrix(scNVManager, name);
 		rowTable = data.getGeneTable();
 		colTable = data.getCellTable();
@@ -242,8 +242,19 @@ public class FileExperiment implements Experiment {
 			System.arraycopy(annotation.getValue(), 0, line, 1, header.length-1);
 			lines.add(line);
 		}
-		addCategory(FileCategory.createCategory(scNVManager, this, "Cell annotations", "text", lines,
-		                                        false, 1, 0, false, null, monitor));
+		FileCategory category = FileCategory.createCategory(scNVManager, this, "Cell annotations", "text", lines,
+		                                                    false, 1, 0, false, null, monitor);
+		if (category == null) return;
+		category.setDefaultRow(getCellTypeRow(new ArrayList<>(data.getAnnotations().keySet())));
+		addCategory(category);
+	}
+
+	/** CZ CELLxGENE always uses these names.  The authors' cell types are usually more detailed. */
+	private static int getCellTypeRow(List<String> names) {
+		int row = names.indexOf("cell_type");
+		for (int i = 0; i < names.size() && row < 0; i++)
+			if (names.get(i).startsWith("author_cell_type")) row = i;
+		return row;
 	}
 
 	private void readFile(TaskMonitor monitor, File f, boolean skipFirst) throws IOException {
@@ -353,15 +364,11 @@ public class FileExperiment implements Experiment {
 	 * @throws Exception if the files can't be read
 	 */
 	public void readSessionFiles(String accession, Map<String, File> fileMap) throws Exception {
-		File mtxFile = null, rowFile = null, colFile = null;
-		for (String fileName: fileMap.keySet()) {
-			if (isMtxFile(fileName))
-				mtxFile = fileMap.get(fileName);
-			else if (isRowFile(fileName))
-				rowFile = fileMap.get(fileName);
-			else if (isColumnFile(fileName))
-				colFile = fileMap.get(fileName);
-		}
+		// There can be files from other experiments, too
+		String expPrefix = URLEncoder.encode(source.getName()+"."+accession);
+		File mtxFile = fileMap.get(expPrefix+".mtx");
+		File rowFile = fileMap.get(expPrefix+".mtx_rows");
+		File colFile = fileMap.get(expPrefix+".mtx_cols");
 
 		if (mtxFile == null  || rowFile == null || colFile == null) {
 			throw new Exception("Matrix, row, or column file missing from session!");
@@ -430,20 +437,17 @@ public class FileExperiment implements Experiment {
 	 * @throws Exception if the files can't be read
 	 */
 	public FileCategory loadCategoryFromSession(JSONObject jsonCategory, Map<String,File>fileMap) throws Exception {
-		File catFile = null;
-		String catName = URLEncoder.encode((String)jsonCategory.get("name")+".csv");
-		for (String fileName: fileMap.keySet()) {
-			if (fileName.endsWith(catName)) {
-				catFile = fileMap.get(fileName);
-				break;
-			}
-		}
+		File catFile = fileMap.get(URLEncoder.encode(source.getName()+"."+accession+"."+
+		                                             jsonCategory.get("source name")+"."+jsonCategory.get("name"))+".csv");
 		if (catFile == null) {
 			throw new Exception ("Can't find category file for "+(String)jsonCategory.get("name"));
 		}
 
 		FileCategory cat = FileCategory.fetchCategory(scNVManager, this, catFile, (String)jsonCategory.get("type"),
                                                   (String)jsonCategory.get("name"), false, 1, 0, false, null);
+		if (cat == null) return null;
+		if (jsonCategory.get("default row") instanceof Number)
+			cat.setDefaultRow(((Number)jsonCategory.get("default row")).intValue());
 		addCategory(cat);
 		return cat;
 	}

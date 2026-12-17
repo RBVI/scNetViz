@@ -63,6 +63,15 @@ def make(x):
 make(sparse.csr_matrix(counts)).write_h5ad(out + "csr_lzf.h5ad", compression="lzf")
 make(sparse.csc_matrix(counts)).write_h5ad(out + "csc.h5ad", compression="gzip")
 make(counts).write_h5ad(out + "dense.h5ad")
+make(counts).write_h5ad(out + "dense_chunks.h5ad")
+with h5py.File(out + "dense_chunks.h5ad", "a") as f:
+    del f["X"]
+    f.create_dataset("X", data=counts, chunks=(5, 3), compression="gzip")
+
+# Long lists, in more than one chunk
+size = 1500, 800
+data = anndata.AnnData(sparse.csr_matrix((np.arange(size[0] * size[1]) % 7 + 1).reshape(size).astype("f4")))
+data.write_h5ad(out + "long.h5ad", compression="gzip")
 
 # Processed with scanpy: only some of the genes are in the main matrix, which is scaled, and the others are in "raw"
 data = make(sparse.csr_matrix(np.log1p(counts.astype(float))))
@@ -90,3 +99,13 @@ with h5py.File(out + "old.h5ad", "w") as f:
     group.attrs["h5sparse_format"] = "csr"
     group["data"], group["indices"], group["indptr"] = matrix.data, matrix.indices, matrix.indptr
     f["uns/cluster_categories"] = text(["c0", "c1", "c2"])
+
+# From CZ CELLxGENE: the main matrix is transformed without a note, and the original counts are in raw
+data = make(sparse.csr_matrix(counts))
+data.var = pd.DataFrame({"feature_name": names}, index=ids)
+data.raw = data.copy()
+data.X = sparse.csr_matrix(np.log2(counts + 1) * 1.5)
+data.obs["cell_type"] = pd.Categorical(["type %d" % (c % 2) for c in range(CELLS)])
+data.obs["cell_type_ontology_term_id"] = pd.Categorical(["CL:%d" % (c % 2) for c in range(CELLS)])
+data.uns["schema_reference"] = "https://github.com/chanzuckerberg/single-cell-curation/blob/main/schema/7.1.0/schema.md"
+data.write_h5ad(out + "cellxgene.h5ad")

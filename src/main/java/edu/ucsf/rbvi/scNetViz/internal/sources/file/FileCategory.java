@@ -42,6 +42,8 @@ public class FileCategory extends AbstractCategory implements Category {
 
 	boolean zeroRelative = false;
 
+	private int defaultRow = -1;
+
 	/**
    * NOTE: the number of rows and columns should always reflect the
    * underlying matrix -- that is, should not include column or row
@@ -87,7 +89,12 @@ public class FileCategory extends AbstractCategory implements Category {
 	@Override
 	public int getDefaultRow() {
 		if (nRows == 1) return 0;
-		return -1;
+		return defaultRow;
+	}
+
+	/** Set the row to use when none is selected, or -1 if there isn't one */
+	public void setDefaultRow(int row) {
+		defaultRow = row >= 0 && row < nRows ? row : -1;
 	}
 
 	@Override

@@ -24,6 +24,7 @@ import org.osgi.framework.BundleContext;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.Species;
+import edu.ucsf.rbvi.scNetViz.internal.sources.cellxgene.CellxGeneSource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.CalculateDECommandTaskFactory;
@@ -78,6 +79,8 @@ public class CyActivator extends AbstractCyActivator {
 		// *scnetviz load category file file=yyyy accession=yyyy experiment=exp
 		// *scnetviz load experiment gxa accession=yyyy
 		// *scnetviz list gxa entries
+		// *scnetviz load cellxgene experiment accession=yyyy
+		// *scnetviz list cellxgene entries
 		//
 		// Manager commands
 		// *scnetviz list experiments
@@ -102,6 +105,7 @@ public class CyActivator extends AbstractCyActivator {
 		// The Human Cell Atlas source (sources/hca) is currently disabled; uncomment
 		// this line (and import HCASource) to re-enable it.
 		// scNVManager.addSource(new HCASource(scNVManager));
+		scNVManager.addSource(new CellxGeneSource(scNVManager));
 		scNVManager.addSource(new FileSource(scNVManager));
 
 		// Register our menu items
