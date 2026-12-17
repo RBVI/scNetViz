@@ -6,9 +6,9 @@
 	<properties>
 		<bundle.symbolicName>scNetViz</bundle.symbolicName>
 		<bundle.namespace>edu.ucsf.rbvi.scNetViz.internal</bundle.namespace>
-		<cytoscape.api.version>3.8.0</cytoscape.api.version>
+		<cytoscape.api.version>3.11.0-SNAPSHOT</cytoscape.api.version>
 
-		<maven-bundle-plugin.version>3.5.0</maven-bundle-plugin.version>
+		<maven-bundle-plugin.version>5.1.1</maven-bundle-plugin.version>
 		<osgi.api.version>4.2.0</osgi.api.version>
 	</properties>
 
@@ -17,17 +17,16 @@
 	<packaging>bundle</packaging>
 	<name>${bundle.symbolicName}</name>
 
-	<version>1.7.1</version>
+	<version>1.8.0</version>
 
 	<build>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
-				<version>3.2</version>
+				<version>3.14.0</version>
 				<configuration>
-					<source>1.8</source>
-					<target>1.8</target>
+					<release>25</release>
 				</configuration>
 			</plugin>
 			<plugin>
@@ -44,12 +43,12 @@
 						<Bundle-Activator>${bundle.namespace}.CyActivator</Bundle-Activator>
 						<Embed-Dependency>*;scope=compile|runtime</Embed-Dependency>
 						<Embed-Transitive>true</Embed-Transitive>
-						<Import-Package>*;resolution:=optional</Import-Package>
-						<!-- Some libraries have a module-info class for Java 9, but they also work with Java 8 -->
+						<!-- The Cytoscape packages are required, so that we won't load in a version before cytoscape.api.version -->
+						<Import-Package>org.cytoscape.*,*;resolution:=optional</Import-Package>
+						<!-- Bnd does not know Java 25 yet and would emit osgi.ee=UNKNOWN -->
 						<_noee>true</_noee>
-						<Require-Capability>osgi.ee;filter:="(&amp;(osgi.ee=JavaSE)(version=1.8))"</Require-Capability>
 						<Cytoscape-App-Dependencies>
-							stringApp;1.5,cyPlot;0.6.0,enhancedGraphics;1.5.0
+							stringApp;1.5,cyPlot;1.1.0,enhancedGraphics;1.5.0
 						</Cytoscape-App-Dependencies>
 					</instructions>
 				</configuration>

@@ -29,7 +29,8 @@ shouldn't be logarithms.
 
 ## Building
 
-scNetViz is an OSGi bundle built with Maven against the Cytoscape 3.8 API:
+scNetViz is an OSGi bundle built with Maven and Java 25 against the Cytoscape
+3.11 API. Since version 1.8.0, it needs Cytoscape 3.11 or later:
 
 ```
 mvn clean install
@@ -42,7 +43,7 @@ in `src/test` and don't need Cytoscape or the web service.
 
 At run time scNetViz uses three other Cytoscape apps through their commands:
 [stringApp](https://apps.cytoscape.org/apps/stringapp) (networks, species list,
-enrichment), and [cyPlot](https://apps.cytoscape.org/apps/cyplot) (all plots). The bundle
+enrichment), and [cyPlot](https://apps.cytoscape.org/apps/cyplot) 1.1.0 or later (all plots). The bundle
 manifest also declares a dependency on
 [enhancedGraphics](https://apps.cytoscape.org/apps/enhancedgraphics).
 
