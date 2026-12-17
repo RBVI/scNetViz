@@ -46,9 +46,12 @@ import static org.cytoscape.work.ServiceProperties.COMMAND_DESCRIPTION;
 import static org.cytoscape.work.ServiceProperties.COMMAND_EXAMPLE_JSON;
 import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
 import static org.cytoscape.work.ServiceProperties.COMMAND_SUPPORTS_JSON;
+import static org.cytoscape.work.ServiceProperties.IN_TOOL_BAR;
+import static org.cytoscape.work.ServiceProperties.LARGE_ICON_URL;
 import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
 import static org.cytoscape.work.ServiceProperties.TITLE;
+import static org.cytoscape.work.ServiceProperties.TOOL_BAR_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.TOOLTIP;
 
 /**
@@ -77,6 +80,9 @@ public class CellxGeneSource implements Source {
 		props.setProperty(TITLE, "From CZ CELLxGENE...");
 		props.setProperty(PREFERRED_MENU, "Apps.scNetViz.Load Experiment[10.1]");
 		props.setProperty(MENU_GRAVITY, "20.0");
+		props.setProperty(IN_TOOL_BAR, "TRUE");
+		props.setProperty(TOOL_BAR_GRAVITY, "101f"); // After the Single Cell Expression Atlas
+		props.setProperty(LARGE_ICON_URL, getClass().getResource("/images/cellxgene_logo.png").toString());
 		props.setProperty(TOOLTIP, "Browse the datasets in CZ CELLxGENE Discover");
 		manager.registerService(new CellxGeneTaskFactory(() -> new ShowDatasetsTask(manager, this)), TaskFactory.class, props);
 
