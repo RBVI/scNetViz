@@ -59,7 +59,8 @@ public class FileUtils {
 	 * @throws IOException if the stream can't be read
 	 */
 	public static InputStream getGzipStream(InputStream stream) throws IOException {
-		return new GzipCompressorInputStream(stream);
+		// Some programs compress files in several parts
+		return new GzipCompressorInputStream(stream, true);
 	}
 
 	public static ZipInputStream getZipInputStream(File mtxFile) throws IOException {
@@ -77,7 +78,7 @@ public class FileUtils {
 		InputStream inputStream = new FileInputStream(mtxFile);
 		if (mtxFile.getName().endsWith(".gz") || mtxFile.getName().endsWith(".tgz")) {
 			System.out.println("Getting a gzip input stream");
-			inputStream = new GzipCompressorInputStream(inputStream);
+			inputStream = getGzipStream(inputStream);
 		}
 		TarArchiveInputStream tarStream = new TarArchiveInputStream(inputStream);
 		return tarStream;
@@ -88,9 +89,8 @@ public class FileUtils {
 	 * @return the name without its directory or a .zip, .tgz, .tar.gz, or .gz extension
 	 */
 	public static String baseName(String name) {
-		if (name.contains(File.separator)) {
-			name = name.substring(name.lastIndexOf(File.separator)+1);
-		}
+		// Zip and tar files always use '/'
+		name = name.substring(Math.max(name.lastIndexOf(File.separator), name.lastIndexOf('/'))+1);
 		if (name.endsWith(".tar.gz"))
 			return name.substring(0,name.length()-7);
 		if (name.endsWith(".gz"))

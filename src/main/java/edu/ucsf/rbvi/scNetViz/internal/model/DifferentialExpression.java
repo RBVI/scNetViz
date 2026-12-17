@@ -51,8 +51,8 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 	Map<Object, Map<String, double[]>> logGERMap = null;
 	final double[][] matrix;
 
-	List<String> colLabelCache = null;
-	List<String> rowLabelCache = null;
+	Map<String, Integer> colLabelCache = null;
+	Map<String, Integer> rowLabelCache = null;
 
 	SortableTableModel tableModel = null;
 
@@ -453,17 +453,24 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 	@Override
 	public double getDoubleValue(String row, String column) {
 		if (colLabelCache == null) {
-			colLabelCache = getColLabels(columnKey);
+			colLabelCache = getIndices(getColLabels(columnKey));
 		}
-		int col = colLabelCache.indexOf(column);
+		int col = colLabelCache.getOrDefault(column, -1);
 		if (rowLabelCache == null) {
-			rowLabelCache = getRowLabels(rowKey);
+			rowLabelCache = getIndices(getRowLabels(rowKey));
 		}
-		int intRow = rowLabelCache.indexOf(row);
+		int intRow = rowLabelCache.getOrDefault(row, -1);
 		if (col < 0 || intRow < 0) {
 			System.out.println("Got negative index for "+row+","+column);
 		}
 		return getDoubleValue(intRow, col-1);
+	}
+
+	/** @return the (first) position of each label */
+	private static Map<String, Integer> getIndices(List<String> labels) {
+		Map<String, Integer> indices = new HashMap<>();
+		for (int i = 0; i < labels.size(); i++) indices.putIfAbsent(labels.get(i), i);
+		return indices;
 	}
 
 	@Override

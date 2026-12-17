@@ -9,6 +9,8 @@ import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.json.JSONResult;
 
+import org.json.simple.JSONObject;
+
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
@@ -96,7 +98,9 @@ abstract public class AbstractEmbeddingTask extends AbstractTask implements Obse
 		exp.setTSNE(embedding);
 		exp.setPlotType(plotType);
 		ExperimentFrame frame = manager.getExperimentFrame(exp);
-		frame.getTPMTab().updateCellPlot();
+		// There isn't one if a command loaded the experiment without showing it
+		if (frame != null && frame.getTPMTab() != null)
+			frame.getTPMTab().updateCellPlot();
 	}
 
 	@Override
@@ -115,7 +119,7 @@ abstract public class AbstractEmbeddingTask extends AbstractTask implements Obse
 				StringBuilder builder = new StringBuilder();
 				builder.append("[");
 				for (String row: embedding.keySet()) {
-					builder.append("{"+row+": ["+embedding.get(row)[0]+","+embedding.get(row)[1]+"]},");
+					builder.append("{\""+JSONObject.escape(row)+"\": ["+embedding.get(row)[0]+","+embedding.get(row)[1]+"]},");
 				}
 				return builder.substring(0, builder.length()-1)+"]";
 			};

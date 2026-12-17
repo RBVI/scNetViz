@@ -245,16 +245,15 @@ public class CyPlotUtils {
 	/**
 	 * @param matrix the matrix
 	 * @param row the row to convert
+	 * @param columns the columns to include, which can't be empty
 	 * @param log if true, use the natural log of each value
 	 * @return a JSON array of the values in the row; NaN values become 0
 	 */
-	public static String valuesToJSON(DoubleMatrix matrix, int row, boolean log) {
-		StringBuilder builder = new StringBuilder();
-		builder.append("[");
-		for (int column = 0; column < matrix.getNCols()-1; column++) {
-			builder.append(getNonNaNValue(matrix.getDoubleValue(row, column),0.0, log)+",");
-		}
-		builder.append(getNonNaNValue(matrix.getDoubleValue(row, matrix.getNCols()-1),0.0, log)+"]");
+	public static String valuesToJSON(DoubleMatrix matrix, int row, List<Integer> columns, boolean log) {
+		StringBuilder builder = new StringBuilder("[");
+		for (int column: columns)
+			builder.append(getNonNaNValue(matrix.getDoubleValue(row, column), 0.0, log)+",");
+		builder.setCharAt(builder.length()-1, ']');
 		return builder.toString();
 	}
 

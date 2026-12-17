@@ -36,8 +36,8 @@ import static org.cytoscape.work.ServiceProperties.TITLE;
 
 /**
  * {@link Source} for experiments read from local files: a Matrix Market
- * matrix with row and column label files, in a directory, zip file, or tar
- * file.  Registers the "Import from file..." menus and the
+ * matrix with row and column label files (in a directory, zip file, or tar
+ * file), 10x Genomics and AnnData HDF5 files, and CSV or TSV files.  Registers the "Import from file..." menus and the
  * "scnetviz load experiment file" and "scnetviz add file category" commands.
  */
 public class FileSource implements Source {
@@ -67,7 +67,7 @@ public class FileSource implements Source {
 			props.setProperty(IN_MENU_BAR, "TRUE");
 			props.setProperty(MENU_GRAVITY, "30.0");
 			props.setProperty(COMMAND_NAMESPACE, "scnetviz");
-			props.setProperty(COMMAND_DESCRIPTION, "Load an experiment from a MatrixMarket file");
+			props.setProperty(COMMAND_DESCRIPTION, "Load an experiment from a Matrix Market, 10x Genomics, AnnData, CSV, or TSV file");
 			props.setProperty(COMMAND, "load experiment file");
 			scNVManager.registerService(new FileExperimentTaskFactory(manager, this), TaskFactory.class, props);
 		}
@@ -123,9 +123,23 @@ public class FileSource implements Source {
 	 * @return the experiment
 	 */
 	public Experiment getExperiment(FileMetadata metadata, TaskMonitor monitor, boolean skipFirst) {
+		return getExperiment(metadata, monitor, skipFirst, false);
+	}
+
+	/**
+	 * Read an experiment from a file.
+	 *
+	 * @param metadata metadata describing the file
+	 * @param monitor monitor to report progress to
+	 * @param skipFirst skip the first line of the row and column label files
+	 * @param cellsInRows whether a CSV or TSV file has a line for each cell instead of each gene
+	 * @return the experiment
+	 * @throws RuntimeException if it can't be read
+	 */
+	public Experiment getExperiment(FileMetadata metadata, TaskMonitor monitor, boolean skipFirst, boolean cellsInRows) {
 		FileExperiment exp = new FileExperiment(scNVManager, this, metadata);
 		if (exp != null) {
-			exp.readMTX(monitor, skipFirst);
+			exp.readMTX(monitor, skipFirst, cellsInRows);
 			addMetadata(metadata);
 		}
 		return exp;

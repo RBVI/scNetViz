@@ -40,7 +40,9 @@ import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteTSNETask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteUMAPTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteGraphTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.tSNETask;
+import edu.ucsf.rbvi.scNetViz.internal.tasks.UMAPTask;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CyPlotUtils;
+import edu.ucsf.rbvi.scNetViz.internal.utils.LogUtils;
 
 /**
  * Swing helpers and the code that draws cell plots.
@@ -146,10 +148,10 @@ public class ViewUtils {
 	public static void showtSNE(final ScNVManager manager, final Experiment exp,
 	                            final Category category, final int catRow,
 	                            final int geneRow, final String title) {
-		Map<String,double[]> tSNEresults = exp.getTSNE();
+		Map<String,double[]> results = exp.getTSNE();
 		String type = exp.getPlotType();
 
-		if (tSNEresults == null) {
+		if (results == null) {
 			return;
 		}
 
@@ -168,15 +170,33 @@ public class ViewUtils {
 			}
 		}
 
+		// Cells without enough data aren't in the results.  The names, coordinates, and
+		// values all need to have the same cells in the same order.
+		Map<String,double[]> tSNEresults = new LinkedHashMap<>();
+		List<String[]> plottedLabels = new ArrayList<>();
+		List<Integer> plottedColumns = new ArrayList<>();
+		for (int column = 0; column < labels.size(); column++) {
+			String cell = labels.get(column)[0];
+			if (results.containsKey(cell) && !tSNEresults.containsKey(cell)) {
+				tSNEresults.put(cell, results.get(cell));
+				plottedLabels.add(labels.get(column));
+				plottedColumns.add(column);
+			}
+		}
+		if (tSNEresults.isEmpty()) {
+			LogUtils.error("None of the cells in "+accession+" are in the "+type+" results");
+			return;
+		}
+
 		if (category == null) {
 			// See if a gene is selected and provide a color trace if it is
-			String names = "{\"trace\": "+CyPlotUtils.listToJSON(labels, 0)+"}";
+			String names = "{\"trace\": "+CyPlotUtils.listToJSON(plottedLabels, 0)+"}";
 			String xValues = "{\"trace\": "+CyPlotUtils.coordinatesToJSON(tSNEresults, 0)+"}";
 			String yValues = "{\"trace\": "+CyPlotUtils.coordinatesToJSON(tSNEresults, 1)+"}";
 			String zValues = null;
 			if (geneRow >= 0) {
 				zValues = "{\"trace\": "+
-								CyPlotUtils.valuesToJSON((DoubleMatrix)exp.getMatrix(), geneRow, true)+"}";
+								CyPlotUtils.valuesToJSON((DoubleMatrix)exp.getMatrix(), geneRow, plottedColumns, true)+"}";
 
 			}
 
@@ -204,8 +224,10 @@ public class ViewUtils {
 					List<Integer> catIndexes = catMap.get(key);
 					for (Integer index: catIndexes) {
 						String column = labels.get(index)[0];
-						newMapColumns.add(column);
+						if (tSNEresults.containsKey(column))
+							newMapColumns.add(column);
 					}
+					if (newMapColumns.isEmpty()) continue;
 					newMap.put(category.mkLabel(key), newMapColumns);
 				}
 
@@ -219,7 +241,7 @@ public class ViewUtils {
 				xValues = CyPlotUtils.coordsToMap(newMap, tSNEresults, 0);
 				yValues = CyPlotUtils.coordsToMap(newMap, tSNEresults, 1);
 			} else {
-				names = "{\"trace\": "+CyPlotUtils.listToJSON(labels, 0)+"}";
+				names = "{\"trace\": "+CyPlotUtils.listToJSON(plottedLabels, 0)+"}";
 				xValues = "{\"trace\": "+CyPlotUtils.coordinatesToJSON(tSNEresults, 0)+"}";
 				yValues = "{\"trace\": "+CyPlotUtils.coordinatesToJSON(tSNEresults, 1)+"}";
 			}
@@ -234,7 +256,8 @@ public class ViewUtils {
 	                                               final TaskObserver observer) {
 		Map<String, Task> map = new LinkedHashMap<>();
 		String accession = experiment.getMetadata().get(Metadata.ACCESSION).toString();
-		map.put("t-SNE (local)", new tSNETask(experiment));
+		map.put("t-SNE (local)", new tSNETask(manager, accession));
+		map.put("UMAP (local)", new UMAPTask(manager, accession));
 		map.put("UMAP", new RemoteUMAPTask(manager, accession));
 		map.put("Graph layout", new RemoteGraphTask(manager, accession));
 		map.put("t-SNE (on server)", new RemoteTSNETask(manager, accession));

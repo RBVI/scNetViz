@@ -1,6 +1,7 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -121,6 +122,7 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 
 		for (Object cat: categoryValues) {
 			List<String> geneList = geneMap.get(cat);
+			if (geneList == null) continue; // None passed the cutoffs
 			createSubNetwork(cat, category.mkLabel(cat), geneList, monitor);
 		}
 		} catch (Exception e) {e.printStackTrace();}
@@ -221,8 +223,6 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 				cyEventHelper.flushPayloadEvents();
 			}
 
-			baseStyle = ModelUtils.getVisualStyle(manager, "STRING style");
-
 			Map<String, Object> args = new HashMap<>();
 			args.put("network", network.getRow(network).get(CyNetwork.NAME, String.class));
 			manager.executeCommand("view", "set current", args, null, true);
@@ -269,12 +269,14 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 			} else {
 				monitor.setTitle("Adding data to network for: "+name);
 				unionNetwork = network;
+				// The clusters' styles are based on the one stringApp made.  Its name depends on the version
+				baseStyle = ModelUtils.getVisualStyle(manager, network);
 				Set<Object> categoryValues = diffExp.getCategoryValues();
 				// Add our information to the network tables: source, experiment accession, category
 				ModelUtils.addNetworkColumns(manager, network);
 				ModelUtils.updateNetworkData(manager, network, experiment, category, null);
 				for (Object cat1: categoryValues) {
-					List<String> sortedList = geneMap.get(cat1);
+					List<String> sortedList = geneMap.getOrDefault(cat1, Collections.emptyList());
 
 					ModelUtils.createDEColumns(manager, network, diffExp, category.mkLabel(cat1));
 					// Add the data

@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -34,13 +35,19 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.MatrixUtils;
+import edu.ucsf.rbvi.scNetViz.internal.utils.NumberUtils;
 
 /**
  * An expression matrix read from (and written to) the
  * <a href="https://math.nist.gov/MatrixMarket/formats.html">Matrix Market</a>
  * format, in either array (dense) or coordinate (sparse) form, with integer or
  * real values.  Row (gene) and column (cell) labels come from separate
- * .mtx_rows/.mtx_cols tables.
+ * .mtx_rows/.mtx_cols tables.  {@link #create} makes one from data that was read
+ * from another format.
+ * <p>
+ * The values are always stored in compressed columns, which takes 12 bytes for
+ * each one: column c has the values from columnStarts[c] up to columnStarts[c+1],
+ * in order of their rows.  Values that aren't in the file are missing (NaN).
  * <p>
  * The matrix can also upload a zipped copy of itself to the scNetViz web
  * service (see {@link #upload}) for the remote UMAP, t-SNE, graph layout, and
@@ -157,11 +164,9 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	private List<String> comments;
 
 	// We only support real and integer at this point
-	private int[][] intMatrix;
-	private double[][] doubleMatrix;
-	private double[] doubleArray;
-
-	private int[] colIndex;
+	private int[] columnStarts;
+	private int[] rowIndices;
+	private double[] values;
 
 	private List<String[]> rowTable;
 	private List<String[]> colTable;
@@ -192,10 +197,56 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 		super(manager, rowLabels, colLabels);
 		hdrCols = 1;
 		hdrRows = 1;
-		intMatrix = null;
-		doubleMatrix = null;
-		doubleArray = null;
 	}
+
+	/**
+	 * Create a matrix from data that didn't come from a Matrix Market file.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param name the name of the matrix
+	 * @param nRows the number of rows (genes)
+	 * @param columnStarts where each column (cell) starts in the other arrays, and the total number of values
+	 * @param rowIndices the row of each value.  This is sorted if necessary.
+	 * @param values the values
+	 * @param rowTable the row labels, with the one to use at index 1 if there is more than one
+	 * @param colTable the column labels, with the one to use at index 1 if there is more than one
+	 * @return the matrix
+	 */
+	public static MatrixMarket create(ScNVManager manager, String name, int nRows, int[] columnStarts,
+	                                  int[] rowIndices, double[] values,
+	                                  List<String[]> rowTable, List<String[]> colTable) {
+		MatrixMarket matrix = new MatrixMarket(manager);
+		matrix.name = name;
+		matrix.nRows = nRows;
+		matrix.nCols = columnStarts.length-1;
+		matrix.nonZeros = columnStarts[matrix.nCols];
+		matrix.objectType = MTXOBJECT.MATRIX;
+		matrix.format = MTXFORMAT.COORDINATE;
+		matrix.sym = MTXSYMMETRY.GENERAL;
+		matrix.type = MTXTYPE.INTEGER;
+		for (int i = 0; i < matrix.nonZeros; i++) {
+			if (values[i] != (int)values[i]) {
+				matrix.type = MTXTYPE.REAL;
+				break;
+			}
+		}
+		matrix.columnStarts = columnStarts;
+		matrix.rowIndices = rowIndices;
+		matrix.values = values;
+		matrix.sortRows();
+		matrix.setRowTable(rowTable, 1);
+		matrix.setColumnTable(colTable, 1);
+		return matrix;
+	}
+
+	/** @return where each column starts in the other two arrays.  Don't change this. */
+	public int[] getColumnStarts() { return columnStarts; }
+
+	/** @return the row of each value, in order in each column.  Don't change this. */
+	public int[] getRowIndices() { return rowIndices; }
+
+	/** @return the values, without any missing ones.  Don't change this. */
+	public double[] getValues() { return values; }
 
 	public MTXFORMAT getFormat() {
 		return format;
@@ -289,8 +340,7 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	 * @param checkServer see {@link #upload}
 	 */
 	public void uploadInBackground(Experiment exp, boolean checkServer) {
-		long values = format == MTXFORMAT.COORDINATE ? nonZeros : (long)nRows*nCols;
-		if (values <= MAX_BACKGROUND_UPLOAD)
+		if (nonZeros <= MAX_BACKGROUND_UPLOAD)
 			new Thread(() -> upload(exp, checkServer, null)).start();
 	}
 
@@ -357,83 +407,135 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	 */
 	public void readMTX(TaskMonitor taskMonitor, InputStream stream, String mmInputName) throws FileNotFoundException, IOException {
 		this.name = mmInputName;
-		boolean invert = false;
 
 		if (FileUtils.isGzip(mmInputName)) {
 			stream = FileUtils.getGzipStream(stream);
 		}
 
-		BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
-		// MyBufferedReader reader = new MyBufferedReader(stream);
+		BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"), 1 << 16);
 		// Read the first line
 		String[] dims = getDims(reader);
 		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.REAL) {
-				if (doubleMatrix == null)
-					doubleMatrix = new double[nRows][nCols];
-			} else if (type == MTXTYPE.INTEGER) {
-				if (intMatrix == null)
-					intMatrix = new int[nRows][nCols];
-			}
-
-			for (int col = 0; col < nCols; col++) {
-				for (int row = 0; row < nRows; row++) {
-					readArrayLine(row, col, reader);
-				}
-			}
-		} else if (format == MTXFORMAT.COORDINATE) {
+			readArray(taskMonitor, reader);
+		} else {
 			nonZeros = Integer.parseInt(dims[2]);
-			if (colIndex == null) {
-				colIndex = new int[nCols+1];
-				Arrays.fill(colIndex, -1);
-			}
-			colIndex[nCols] = nonZeros; // Point to the end
-			if (type == MTXTYPE.INTEGER) {
-				if (intMatrix == null)
-					intMatrix = new int[nonZeros][3];
-			} else if (type == MTXTYPE.REAL) {
-				if (intMatrix == null)
-					intMatrix = new int[nonZeros][2];
-				if (doubleArray == null)
-					doubleArray = new double[nonZeros];
-			}
-
-			for (int index = 0; index < nonZeros; index++) {
-				if (taskMonitor != null && index % PROGRESS_INTERVAL == 0 && nonZeros > PROGRESS_INTERVAL) {
-					taskMonitor.setProgress((double)index/nonZeros);
-					taskMonitor.setStatusMessage(String.format("Reading matrix: %d of %d million values",
-					                                           index/1_000_000, nonZeros/1_000_000));
-				}
-				try {
-					if (invert) {
-						readCoordinateLine(nonZeros-index-1, reader);
-					} else {
-						readCoordinateLine(index, reader);
-					}
-				} catch (Exception e) {
-					System.out.println("Exception "+e+" on line "+index);
-					throw e;
-				}
-				if (index == 1 && intMatrix[0][0] > intMatrix[1][0]) {
-					// Ugh.  It's inverted.
-					invert = true;
-					System.out.println("INVERT!");
-					intMatrix[nonZeros-1][0] = intMatrix[0][0];
-					intMatrix[nonZeros-1][1] = intMatrix[0][1];
-					intMatrix[nonZeros-2][0] = intMatrix[1][0];
-					intMatrix[nonZeros-2][1] = intMatrix[1][1];
-					if (type == MTXTYPE.INTEGER) {
-						intMatrix[nonZeros-1][2] = intMatrix[0][2];
-						intMatrix[nonZeros-2][2] = intMatrix[1][2];
-					} else {
-						doubleArray[nonZeros-1] = doubleArray[0];
-						doubleArray[nonZeros-2] = doubleArray[1];
-					}
-				}
-			}
+			readCoordinates(taskMonitor, reader);
 		}
 		if (taskMonitor != null)
 			taskMonitor.showMessage(TaskMonitor.Level.INFO, "MTX read complete");
+	}
+
+	/** Read a dense matrix, which has all of the values in the first column, and then the next column */
+	private void readArray(TaskMonitor monitor, BufferedReader reader) throws IOException {
+		columnStarts = new int[nCols+1];
+		rowIndices = new int[Math.max(16, nRows)];
+		values = new double[rowIndices.length];
+		nonZeros = 0;
+		for (int col = 0; col < nCols; col++) {
+			for (int row = 0; row < nRows; row++) {
+				String line = readLine(reader);
+				double value = NumberUtils.parseDouble(line, 0, line.length());
+				if (value == 0.0) continue;
+				if (nonZeros == values.length) {
+					int size = NumberUtils.grow(nonZeros);
+					rowIndices = Arrays.copyOf(rowIndices, size);
+					values = Arrays.copyOf(values, size);
+				}
+				rowIndices[nonZeros] = row;
+				values[nonZeros++] = value;
+			}
+			columnStarts[col+1] = nonZeros;
+			if (monitor != null) monitor.setProgress((col+1.0)/nCols);
+		}
+		rowIndices = Arrays.copyOf(rowIndices, nonZeros);
+		values = Arrays.copyOf(values, nonZeros);
+		// That's how we keep it, and how we write it
+		format = MTXFORMAT.COORDINATE;
+	}
+
+	private void readCoordinates(TaskMonitor monitor, BufferedReader reader) throws IOException {
+		rowIndices = new int[nonZeros];
+		values = new double[nonZeros];
+		int[] columns = new int[nonZeros];
+		columnStarts = new int[nCols+1];
+		boolean inOrder = true;
+		for (int index = 0; index < nonZeros; index++) {
+			if (monitor != null && index % PROGRESS_INTERVAL == 0 && nonZeros > PROGRESS_INTERVAL) {
+				monitor.setProgress((double)index/nonZeros);
+				monitor.setStatusMessage(String.format("Reading matrix: %d of %d million values",
+				                                       index/1_000_000, nonZeros/1_000_000));
+			}
+			String line = readLine(reader);
+			try {
+				// We should have exactly three values: row, col, value
+				int start = NumberUtils.skipSpaces(line, 0);
+				int end = NumberUtils.skipToSpace(line, start);
+				// Subtract 1 to make everything 0 relative
+				int row = Integer.parseInt(line.substring(start, end)) - 1;
+				start = NumberUtils.skipSpaces(line, end);
+				end = NumberUtils.skipToSpace(line, start);
+				int col = Integer.parseInt(line.substring(start, end)) - 1;
+				start = NumberUtils.skipSpaces(line, end);
+				end = NumberUtils.skipToSpace(line, start);
+				if (row < 0 || row >= nRows || col < 0 || col >= nCols)
+					throw new IOException("the position is outside of the matrix");
+				rowIndices[index] = row;
+				columns[index] = col;
+				values[index] = NumberUtils.parseDouble(line, start, end);
+				columnStarts[col+1]++;
+				if (index > 0 && col < columns[index-1]) inOrder = false;
+			} catch (NumberFormatException | IOException e) {
+				throw new IOException("Can't read value "+(index+1)+" ('"+line+"'): "+e.getMessage());
+			}
+		}
+		for (int col = 0; col < nCols; col++) columnStarts[col+1] += columnStarts[col];
+
+		if (!inOrder) {
+			int[] next = Arrays.copyOf(columnStarts, nCols);
+			int[] newRows = new int[nonZeros];
+			double[] newValues = new double[nonZeros];
+			for (int index = 0; index < nonZeros; index++) {
+				int position = next[columns[index]]++;
+				newRows[position] = rowIndices[index];
+				newValues[position] = values[index];
+			}
+			rowIndices = newRows;
+			values = newValues;
+		}
+		columns = null;
+		sortRows();
+	}
+
+	/** Put the values in each column in order of their rows, if they aren't already */
+	private void sortRows() {
+		IntStream.range(0, nCols).parallel().forEach(col -> {
+			int start = columnStarts[col];
+			int end = columnStarts[col+1];
+			boolean increasing = true;
+			for (int i = start+1; i < end && increasing; i++)
+				increasing = rowIndices[i] >= rowIndices[i-1];
+			if (increasing) return;
+			// Sort by the row, and then the original position
+			long[] order = new long[end-start];
+			double[] original = Arrays.copyOfRange(values, start, end);
+			for (int i = 0; i < order.length; i++)
+				order[i] = ((long)rowIndices[start+i] << 32) | i;
+			Arrays.sort(order);
+			for (int i = 0; i < order.length; i++) {
+				rowIndices[start+i] = (int)(order[i] >>> 32);
+				values[start+i] = original[(int)order[i]];
+			}
+		});
+	}
+
+	/** Get the next line that isn't blank */
+	private String readLine(BufferedReader reader) throws IOException {
+		String line = reader.readLine();
+		while (line != null && line.trim().isEmpty())
+			line = reader.readLine();
+		if (line == null)
+			throw new IOException("The file ended before the end of the matrix");
+		return line;
 	}
 
 	public void mergeTable(CyTable table, String mergeColumn) {
@@ -474,78 +576,36 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	public int[][] getIntegerMatrix(int missing, boolean transpose, boolean excludeControls) {
-		BitSet excludeRows = null;
-		if (excludeControls) {
-			excludeRows = findControls();
+		int[] newRows = getNewRows(excludeControls);
+		boolean flip = transpose != transposed;
+		int[][] newArray = flip ? new int[nCols][newRows[nRows]] : new int[newRows[nRows]][nCols];
+		for (int[] row: newArray) Arrays.fill(row, missing);
+		for (int col = 0; col < nCols; col++) {
+			for (int index = columnStarts[col]; index < columnStarts[col+1]; index++) {
+				int row = newRows[rowIndices[index]];
+				if (row < 0) continue;
+				int value = (int)Math.round(values[index]);
+				if (flip) newArray[col][row] = value;
+				else newArray[row][col] = value;
+			}
 		}
+		return newArray;
+	}
 
-		// Are we tranposing or not?
-		if (transpose && transposed)
-			transpose = false;
-		else
-			transpose = transpose | transposed;
-
-		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.INTEGER)
-				if (!transpose && !excludeControls)
-					return intMatrix;
-				else {
-					int[][] newArray = getIntegerMatrix(transpose, excludeRows);
-
-					int newRow = 0;
-					for (int row = 0; row < nRows; row++) {
-						if (excludeRows != null && excludeRows.get(row))
-							continue;
-						for (int col = 0; col < nCols; col++) {
-							if (transposed)
-								newArray[col][newRow++] = intMatrix[col][row];
-							else
-								newArray[newRow++][col] = intMatrix[row][col];
-						}
-					}
-					return newArray;
-				}
-
-			if (type == MTXTYPE.REAL) {
-				int[][] newArray = getIntegerMatrix(transpose, excludeRows);
-
-				int newRow = 0;
-				for (int row = 0; row < nRows; row++) {
-					if (excludeRows != null && excludeRows.get(row))
-						continue;
-					for (int col = 0; col < nCols; col++) {
-						if (transposed)
-							newArray[col][newRow++] = (int)Math.round(doubleMatrix[col][row]);
-						else
-							newArray[newRow++][col] = (int)Math.round(doubleMatrix[row][col]);
-					}
-				}
-				return newArray;
-			}
-		} else if (format == MTXFORMAT.COORDINATE) {
-			int[][] newArray = getIntegerMatrix(transpose, excludeRows);
-
-			int maxFill = getNRows();
-			if (excludeRows != null) maxFill = maxFill-excludeRows.cardinality();
-			for (int row = 0; row < maxFill; row++) {
-				Arrays.fill(newArray[row], missing);
-			}
-			int newRow = 0;
-			for (int index = 0; index < nonZeros; index++) {
-				int row = intMatrix[index][0];
-				if (excludeRows != null && excludeRows.get(row))
-					continue;
-				int col = intMatrix[index][1];
-				row = newRow++;
-				if (transposed) { int rtmp = row; row = col; col = rtmp; }
-				if (type == MTXTYPE.INTEGER)
-					newArray[row][col] = intMatrix[index][2];
-				else if (type == MTXTYPE.REAL)
-					newArray[row][col] = (int)Math.round(doubleArray[index]);
-			}
-			return newArray;
-		}
-		return null;
+	/**
+	 * Get where each row goes when some of them are left out.
+	 *
+	 * @param excludeControls if true, leave out the controls
+	 * @return the new index of each row, or -1 to leave it out, followed by the number of new rows
+	 */
+	private int[] getNewRows(boolean excludeControls) {
+		BitSet excludeRows = excludeControls ? findControls() : new BitSet();
+		int[] newRows = new int[nRows+1];
+		int count = 0;
+		for (int row = 0; row < nRows; row++)
+			newRows[row] = excludeRows.get(row) ? -1 : count++;
+		newRows[nRows] = count;
+		return newRows;
 	}
 
 	public Object getValue(int row, int col) {
@@ -560,44 +620,14 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	public int getIntegerValue(int row, int col) {
-		if (transposed) { int rtmp = row; row = col; col = rtmp; }
-		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.REAL)
-				return (int)Math.round(doubleMatrix[row][col]);
-			else if (type == MTXTYPE.INTEGER)
-				return intMatrix[row][col];
-		} else {
-			// MTXFORMAT.COORDINATE
-			int index = findIndex(row, col);
-			if (index >= 0) {
-				if (type == MTXTYPE.REAL)
-					return (int)Math.round(doubleArray[index]);
-				else if (type == MTXTYPE.INTEGER)
-					return intMatrix[index][2];
-			}
-		}
-		return Integer.MIN_VALUE;
+		double value = getDoubleValue(row, col);
+		return Double.isNaN(value) ? Integer.MIN_VALUE : (int)Math.round(value);
 	}
 
 	public double getDoubleValue(int row, int col) {
 		if (transposed) { int rtmp = row; row = col; col = rtmp; }
-		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.REAL)
-				return doubleMatrix[row][col];
-			else if (type == MTXTYPE.INTEGER)
-				return (double)intMatrix[row][col];
-		} else {
-			// MTXFORMAT.COORDINATE
-			int index = findIndex(row, col);
-			if (index >= 0) {
-				if (type == MTXTYPE.REAL) {
-					return doubleArray[index];
-				} else if (type == MTXTYPE.INTEGER) {
-					return (double)intMatrix[index][2];
-				}
-			}
-		}
-		return Double.NaN;
+		int index = Arrays.binarySearch(rowIndices, columnStarts[col], columnStarts[col+1], row);
+		return index < 0 ? Double.NaN : values[index];
 	}
 
 	public double[][] getDoubleMatrix(double missing) {
@@ -609,107 +639,39 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	public double[][] getDoubleMatrix(double missing, boolean transpose, boolean excludeControls) {
-		BitSet excludeRows = null;
-		if (excludeControls) {
-			excludeRows = findControls();
+		int[] newRows = getNewRows(excludeControls);
+		boolean flip = transpose != transposed;
+		double[][] newArray = flip ? new double[nCols][newRows[nRows]] : new double[newRows[nRows]][nCols];
+		for (double[] row: newArray) Arrays.fill(row, missing);
+		for (int col = 0; col < nCols; col++) {
+			for (int index = columnStarts[col]; index < columnStarts[col+1]; index++) {
+				int row = newRows[rowIndices[index]];
+				if (row < 0) continue;
+				if (flip) newArray[col][row] = values[index];
+				else newArray[row][col] = values[index];
+			}
 		}
-		// Are we tranposing or not?
-		if (transpose && transposed)
-			transpose = false;
-		else
-			transpose = transpose | transposed;
-		//
-		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.REAL) {
-				if (!transpose && !excludeControls) {
-					return doubleMatrix;
-				} else {
-					double[][] newArray = getDoubleMatrix(transpose, excludeRows);
-
-					int newRow = 0;
-					for (int row = 0; row < nRows; row++) {
-						if (excludeRows != null && excludeRows.get(row))
-							continue;
-						for (int col = 0; col < nCols; col++) {
-							if (transpose)
-								newArray[col][newRow++] = (double)intMatrix[col][row];
-							else
-								newArray[newRow++][col] = (double)intMatrix[col][row];
-						}
-					}
-					return newArray;
-				}
-			}
-
-			if (type == MTXTYPE.INTEGER) {
-				double[][] newArray = getDoubleMatrix(transpose, excludeRows);
-
-				int newRow = 0;
-				for (int row = 0; row < nRows; row++) {
-					if (excludeRows != null && excludeRows.get(row))
-						continue;
-					for (int col = 0; col < nCols; col++) {
-						if (transpose)
-							newArray[col][newRow++] = (double)intMatrix[col][row];
-						else
-							newArray[newRow++][col] = (double)intMatrix[col][row];
-					}
-				}
-				return newArray;
-			}
-		} else if (format == MTXFORMAT.COORDINATE) {
-			double[][] newArray = getDoubleMatrix(transpose, excludeRows);
-
-			int maxFill = getNRows();
-			for (int row = 0; row < newArray.length; row++) {
-				Arrays.fill(newArray[row], missing);
-			}
-			int skippedRows = 0;
-			int lastRow = 0;
-			for (int index = 0; index < nonZeros; index++) {
-				int row = intMatrix[index][0];
-				if (row < lastRow) {
-					// We've wrapped
-					skippedRows = 0;
-				}
-				lastRow = row;
-				if (excludeRows != null && excludeRows.get(row)) {
-					skippedRows++;
-					continue;
-				} else if (excludeRows != null) {
-					row = row - skippedRows;
-				}
-				int col = intMatrix[index][1];
-				if (transpose) { int rtmp = row; row = col; col = rtmp; }
-				if (type == MTXTYPE.INTEGER) {
-					newArray[row][col] = (double)intMatrix[index][2];
-				} else if (type == MTXTYPE.REAL) {
-					newArray[row][col] = doubleArray[index];
-				}
-			}
-			return newArray;
-		}
-		return null;
+		return newArray;
 	}
 
 	public int getIntegerValue(String rowLabel, String colLabel) {
-		int row = rowLabels.indexOf(rowLabel);
-		int col = colLabels.indexOf(colLabel);
-		if (transposed) {
-			int tmp = row; row = col; col = tmp;
-		}
-		int v = getIntegerValue(row+1, col+1);
-		return v;
+		double value = getDoubleValue(rowLabel, colLabel);
+		return Double.isNaN(value) ? Integer.MIN_VALUE : (int)Math.round(value);
 	}
 
 	public double getDoubleValue(String rowLabel, String colLabel) {
-		int row = rowLabels.indexOf(rowLabel);
-		int col = colLabels.indexOf(colLabel);
-		if (transposed) {
-			int tmp = row; row = col; col = tmp;
-		}
-		double v = getDoubleValue(row+1, col+1);
-		return v;
+		int row = findLabel(getRowLabels(), getNRows(), rowLabel);
+		int col = findLabel(getColLabels(), getNCols(), colLabel);
+		return row < 0 || col < 0 ? Double.NaN : getDoubleValue(row, col);
+	}
+
+	/** @return the index of the row or column, or -1 if there isn't one with that label */
+	private static int findLabel(List<String[]> labels, int count, String label) {
+		// There may be an extra label for the header
+		int offset = labels.size()-count;
+		for (int i = 0; i < count; i++)
+			if (labels.get(i+offset)[0].equals(label)) return i;
+		return -1;
 	}
 
 	/**
@@ -737,31 +699,16 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 
 		// Output header
 		writer.write(HEADER+" "+objectType.toString()+" "+format.toString()+" "+type.toString()+" "+sym.toString()+"\n");
-		writer.write(""+nRows+" "+nCols);
-		if (format.equals(MTXFORMAT.COORDINATE))
-			writer.write(" "+nonZeros);
-		writer.write("\n");
+		writer.write(nRows+" "+nCols+" "+nonZeros+"\n");
 
 		// Output data
-		if (format == MTXFORMAT.ARRAY) {
-			for (int col = 0; col < nCols; col++) {
-				for (int row = 0; row < nRows; row++) {
-					if (type.equals(MTXTYPE.INTEGER)) {
-						writer.write(String.valueOf(intMatrix[row][col])+"\n");
-					} else {
-						writer.write(String.valueOf(doubleMatrix[row][col])+"\n");
-					}
-				}
-			}
-		} else if (format == MTXFORMAT.COORDINATE) {
-			for (int index = 0; index < nonZeros; index++) {
-				int row = intMatrix[index][0]+1;
-				int col = intMatrix[index][1]+1;
-				if (type.equals(MTXTYPE.INTEGER)) {
-					writer.write(row+" "+col+" "+intMatrix[index][2]+"\n");
-				} else {
-					writer.write(row+" "+col+" "+doubleArray[index]+"\n");
-				}
+		for (int col = 0; col < nCols; col++) {
+			for (int index = columnStarts[col]; index < columnStarts[col+1]; index++) {
+				writer.write((rowIndices[index]+1)+" "+(col+1)+" ");
+				if (type.equals(MTXTYPE.INTEGER))
+					writer.write((long)values[index]+"\n");
+				else
+					writer.write(values[index]+"\n");
 			}
 		}
 		writer.flush();
@@ -797,40 +744,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 			throw new IOException("Hermitian symmetry is not supported at this time");
 	}
 
-	private void readArrayLine(int row, int col, BufferedReader reader) throws IOException {
-		String line = reader.readLine();
-		// Skip over blank lines
-		while (line.trim().length() == 0)
-			line = reader.readLine();
-		if (type == MTXTYPE.INTEGER) {
-			intMatrix[row][col] = Integer.parseInt(line.trim());
-		} else if (type == MTXTYPE.REAL) {
-			doubleMatrix[row][col] = Double.parseDouble(line.trim());
-		}
-	}
-
-	private void readCoordinateLine(int index, BufferedReader reader) throws IOException {
-		String line = reader.readLine();
-		// Skip over blank lines
-		while (line.trim().length() == 0)
-			line = reader.readLine();
-
-		// We should have exactly three value: row, col, value
-		String[] vals = line.split("\\s+");
-
-		// Subtract 1 to make everything 0 relative
-		intMatrix[index][0] = Integer.parseInt(vals[0])-1;
-		intMatrix[index][1] = Integer.parseInt(vals[1])-1;
-		if (colIndex[intMatrix[index][1]] < 0) {
-			colIndex[intMatrix[index][1]] = index;
-		}
-		if (type == MTXTYPE.INTEGER) {
-			intMatrix[index][2] = Integer.parseInt(vals[2]);
-		} else if (type == MTXTYPE.REAL) {
-			doubleArray[index] = Double.parseDouble(vals[2]);
-		}
-	}
-
 	private void createColumns(CyTable table, List<String[]> labels) {
 		for (String[] lbl: labels) {
 			String columnLabel = "MTX::"+lbl[0];
@@ -839,93 +752,15 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	private void createRows(CyTable table, List<String[]> rowLabels, List<String[]> colLabels) {
-		if (format == MTXFORMAT.COORDINATE) {
-			for (int index = 0; index < nonZeros; index++) {
-				int row = intMatrix[index][0];
-				int col = intMatrix[index][1];
+		for (int c = 0; c < nCols; c++) {
+			for (int index = columnStarts[c]; index < columnStarts[c+1]; index++) {
+				int row = rowIndices[index];
+				int col = c;
 				if (transposed) { int rtmp = row; row = col; col = rtmp; }
-				String rowLabel = rowLabels.get(row)[0];
-				CyRow cyRow = table.getRow(rowLabel);
-				String colLabel = "MTX::"+colLabels.get(col)[0];
-				if (type == MTXTYPE.REAL) {
-					double v = doubleArray[index];
-					cyRow.set(colLabel, Double.valueOf(v));
-				} else if (type == MTXTYPE.INTEGER) {
-					int v = intMatrix[index][2];
-					cyRow.set(colLabel, Double.valueOf(v));
-				}
-			}
-		} else if (format == MTXFORMAT.ARRAY) {
-			for (int row = 0; row < rowLabels.size(); row++) {
-				String rowLabel = rowLabels.get(row)[0];
-				CyRow cyRow = table.getRow(rowLabel);
-				for (int col = 0; col < colLabels.size(); col++) {
-					String colLabel = "MTX::"+colLabels.get(col)[0];
-					int r = row;
-					int c = col;
-					if (transposed) { int rtmp = r; r = c; c = rtmp; }
-					if (type == MTXTYPE.REAL) {
-						cyRow.set(colLabel, Double.valueOf(doubleMatrix[r][c]));
-					} else if (type == MTXTYPE.INTEGER) {
-						cyRow.set(colLabel, Double.valueOf(intMatrix[r][c]));
-					}
-				}
+				CyRow cyRow = table.getRow(rowLabels.get(row)[0]);
+				cyRow.set("MTX::"+colLabels.get(col)[0], Double.valueOf(values[index]));
 			}
 		}
-	}
-
-	/**
-	 * Binary search for the entry at (row, col) in a coordinate-format matrix.
-	 *
-	 * @return the index into the coordinate arrays, or -1 if there is no entry
-	 */
-	private int findIndex(int row, int col) {
-		int index1 = colIndex[col];
-		if (index1 < 0) return Integer.MIN_VALUE;
-
-		int index2 = colIndex[++col]-1;
-
-		int indexMid = index1+(index2-index1)/2;
-		int index = -1;
-		while (index < 0) {
-			index = compare(index1, index2, indexMid, row);
-			if (index == -3) {
-				return -1;
-			} else if (index == -2) {
-				index2 = indexMid;
-				indexMid = index1+(index2-index1)/2;
-				if (index2 == indexMid)
-					return -1;
-			} else if (index == -1) {
-				index1 = indexMid;
-				indexMid = index1+(index2-index1)/2;
-				if (index1 == indexMid)
-					return -1;
-			}
-		}
-		return index;
-	}
-
-	private int compare(int index1, int index2, int indexMid, int row) {
-		if (intMatrix[index1][0] > row || intMatrix[index2][0] < row)
-			return -3;
-		if (intMatrix[index1][0] < row && intMatrix[indexMid][0] > row)
-			return -2;
-		if (intMatrix[indexMid][0] < row && intMatrix[index2][0] > row)
-			return -1;
-		if (intMatrix[index1][0] == row) return index1;
-		if (intMatrix[indexMid][0] == row) return indexMid;
-		return index2;
-	}
-
-	private double[][] getDoubleMatrix(boolean transpose, BitSet excludeRows) {
-		int excludeSize = 0;
-		if (excludeRows != null)
-			excludeSize = excludeRows.cardinality();
-		if (transpose)
-			return new double[nCols][nRows-excludeSize];
-		else
-			return new double[nRows-excludeSize][nCols];
 	}
 
 	private String[] getDims(BufferedReader reader) throws IOException {
@@ -945,64 +780,12 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 
 		// at this point, line should have our dimensions.
 		// if we have a coordinate, we want three values, otherwise we want two
-		String[] dims = line.split("\\s+");
+		String[] dims = line.trim().split("\\s+");
+		if (dims.length < (format == MTXFORMAT.ARRAY ? 2 : 3))
+			throw new IOException("Can't read the size of the matrix: '"+line+"'");
 		nRows = Integer.parseInt(dims[0]);
 		nCols = Integer.parseInt(dims[1]);
 		return dims;
-	}
-
-	private int[][] getIntegerMatrix(boolean transpose, BitSet excludeRows) {
-		int excludeSize = 0;
-		if (excludeRows != null)
-			excludeSize = excludeRows.cardinality();
-		if (transpose)
-			return new int[nCols][nRows-excludeSize];
-		else
-			return new int[nRows-excludeSize][nCols];
-	}
-
-	/**
-	 * A minimal buffered line reader.
-	 */
-	class MyBufferedReader {
-		InputStream in;
-		int count = -1;
-		int offset = 0;
-		byte[] buffer = new byte[8192];
-
-		public MyBufferedReader(InputStream in) {
-			this.in = in;
-		}
-
-		public String readLine() throws IOException {
-			if (count < 0) {
-				count = in.read(buffer);
-				if (count < 0) return null;
-				offset = 0;
-			}
-
-			byte[] buff2 = new byte[8192];
-			int charOffset = 0;
-			while (true) {
-				while (offset < count) {
-					if (buffer[offset] == '\n' || buffer[offset] == '\r') {
-						String line = new String(Arrays.copyOfRange(buff2, 0, charOffset));
-						offset++;
-						return line;
-					}
-					buff2[charOffset++] = buffer[offset++];
-				}
-				// We ran out of characters, so get some more
-				buffer = new byte[8192];
-				count = in.read(buffer);
-				if (count < 0) return null;
-				offset = 0;
-			}
-		}
-
-		public void printBuffer() {
-			System.out.println("Buffer: '"+(new String(buffer))+"'");
-		}
 	}
 
 	/**

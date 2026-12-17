@@ -47,6 +47,7 @@ import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowDiffPlotTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowResultsPanelTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.tSNETaskFactory;
+import edu.ucsf.rbvi.scNetViz.internal.tasks.UMAPTaskFactory;
 
 /**
  * OSGi bundle activator for scNetViz.  Creates the {@link ScNVManager},
@@ -153,6 +154,23 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_SUPPORTS_JSON, "true");
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(calcTSNE, TaskFactory.class, props);
+		}
+
+		{
+			UMAPTaskFactory calcUMAP = new UMAPTaskFactory(scNVManager);
+			Properties props = new Properties();
+			props.setProperty(TITLE, "UMAP (local)");
+			props.setProperty(PREFERRED_MENU, "Apps.scNetViz.New cell plot[200.1]");
+			props.setProperty(MENU_GRAVITY, "205.0");
+			props.setProperty(IN_TOOL_BAR, "FALSE");
+			props.setProperty(IN_MENU_BAR, "TRUE");
+			props.setProperty(COMMAND_NAMESPACE, "scnetviz");
+			props.setProperty(COMMAND, "calculate local UMAP");
+			props.setProperty(COMMAND_DESCRIPTION, "Calculate the UMAP embedding (local)");
+			props.setProperty(COMMAND_LONG_DESCRIPTION, "");
+			props.setProperty(COMMAND_SUPPORTS_JSON, "true");
+			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
+			scNVManager.registerService(calcUMAP, TaskFactory.class, props);
 		}
 
 		{

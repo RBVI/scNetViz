@@ -17,6 +17,9 @@ public class MatrixUtils {
 	public static String CONTROL_PREFIX = "ERCC";
 
 	/**
+	 * Find the controls.  A prefix followed by a single digit is a gene and not a control: ERCC1
+	 * to ERCC8 (and ERCC6L2, for example) are DNA repair genes, while the spike-ins are like ERCC-00002.
+	 *
 	 * @param rowLabels the row labels
 	 * @param prefix the label prefix that marks a control row
 	 * @param hdr which value in each label array to test
@@ -25,7 +28,8 @@ public class MatrixUtils {
 	public static BitSet findControls(final List<String[]> rowLabels, final String prefix, int hdr) {
 		BitSet bitSet = new BitSet(rowLabels.size());
 		for (int index = 0; index < rowLabels.size(); index++) {
-			if (rowLabels.get(index)[hdr].startsWith(prefix))
+			String label = rowLabels.get(index)[hdr];
+			if (label.startsWith(prefix) && !label.substring(prefix.length()).matches("\\d(\\D.*)?"))
 				bitSet.set(index);
 		}
 		return bitSet;

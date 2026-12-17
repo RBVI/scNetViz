@@ -27,11 +27,27 @@ public class FileExperimentTask extends AbstractTask {
 	          tooltip="Species information is required for network generation")
 	public ListSingleSelection<Species> species = null;
 
-	@Tunable (description="File or directory with MTX matrix and headers",params="input=true")
+	@Tunable (description="File or directory with the expression matrix",params="input=true",
+	          tooltip="<html>This can be:<ul>"+
+	                  "<li>A directory, zip, or tar file with a Matrix Market (.mtx) file and its labels,<br/>"+
+	                  "including the ones from 10x Genomics' Cell Ranger</li>"+
+	                  "<li>A 10x Genomics HDF5 file (.h5)</li>"+
+	                  "<li>An AnnData file (.h5ad)</li>"+
+	                  "<li>A CSV or TSV file with all of the values, which can be compressed (.gz)</li></ul></html>",
+	          longDescription="A directory, zip, or tar file with a Matrix Market (.mtx) file and its labels (including "+
+	                          "the ones from 10x Genomics' Cell Ranger), a 10x Genomics HDF5 file (.h5), an AnnData "+
+	                          "file (.h5ad), or a CSV or TSV file with all of the values, which can be compressed (.gz)")
 	public File file;
 
 	@Tunable (description="Skip first line of header files")
 	public boolean skipFirst = false;
+
+	@Tunable (description="CSV and TSV files have a row for each cell",
+	          tooltip="Otherwise, they have a row for each gene",
+	          longDescription="Whether a CSV or TSV file has a row for each cell.  Otherwise, it has a row for each gene.  "+
+	                          "This isn't used for other types of files.",
+	          exampleStringValue="false")
+	public boolean cellsInRows = false;
 
 	@Tunable (description="Show experiment table after loading",context="nogui")
 	public boolean showTable = true;
@@ -54,10 +70,10 @@ public class FileExperimentTask extends AbstractTask {
 	@Override
 	public void run(TaskMonitor taskMonitor) {
 		taskMonitor.setTitle(getTitle());
-		taskMonitor.setStatusMessage("Reading mtx file");
+		taskMonitor.setStatusMessage("Reading "+file.getName());
 		FileMetadata metadata = new FileMetadata(file);
 		metadata.put(Metadata.SPECIES, species.getSelectedValue().getName());
-		Experiment experiment = fileSource.getExperiment(metadata, taskMonitor, skipFirst);
+		Experiment experiment = fileSource.getExperiment(metadata, taskMonitor, skipFirst, cellsInRows);
 
 		if (showTable) {
 			// Show the experiment
@@ -66,5 +82,5 @@ public class FileExperimentTask extends AbstractTask {
 	}
 
 	@ProvidesTitle
-	public String getTitle() {return "Read mtx experiment file";}
+	public String getTitle() {return "Read experiment file";}
 }

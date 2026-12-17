@@ -378,21 +378,15 @@ public class ModelUtils {
 	 * @param manager the scNetViz manager
 	 * @param network the network
 	 * @param name the category value label; the style colors by "name log2FC"
-	 * @param baseStyle the style to copy
+	 * @param baseStyle the style to copy, or null for the one that the view has now
 	 */
 	@SuppressWarnings("unchecked")
 	public static void addStyle(ScNVManager manager, CyNetwork network, String name, VisualStyle baseStyle) {
 		String col = name+" log2FC";
-		CyNetworkViewManager viewManager = manager.getService(CyNetworkViewManager.class);
 		VisualMappingManager vizMapManager = manager.getService(VisualMappingManager.class);
-		CyNetworkView view = null;
-		for (CyNetworkView v: viewManager.getNetworkViews(network)) {
-			if (v.getRendererId().equalsIgnoreCase("org.cytoscape.ding")) {
-				view = v;
-				break;
-			}
-		}
+		CyNetworkView view = getView(manager, network);
 		if (view == null) return;
+		if (baseStyle == null) baseStyle = vizMapManager.getVisualStyle(view);
 
 		VisualStyle newStyle = manager.getService(VisualStyleFactory.class).createVisualStyle(baseStyle);
 		newStyle.setTitle(baseStyle.getTitle()+" "+name);
@@ -421,11 +415,20 @@ public class ModelUtils {
 		vizMapManager.setVisualStyle(newStyle, view);
 	}
 
-	public static VisualStyle getVisualStyle(ScNVManager manager, String name) {
-		VisualMappingManager vizMapManager = manager.getService(VisualMappingManager.class);
-		for (VisualStyle style: vizMapManager.getAllVisualStyles()) {
-			if (style.getTitle().startsWith(name))
-				return style;
+	/**
+	 * @param manager the scNetViz manager
+	 * @param network the network
+	 * @return the style of the network's view, or null if it doesn't have a view
+	 */
+	public static VisualStyle getVisualStyle(ScNVManager manager, CyNetwork network) {
+		CyNetworkView view = getView(manager, network);
+		return view == null ? null : manager.getService(VisualMappingManager.class).getVisualStyle(view);
+	}
+
+	private static CyNetworkView getView(ScNVManager manager, CyNetwork network) {
+		for (CyNetworkView view: manager.getService(CyNetworkViewManager.class).getNetworkViews(network)) {
+			if (view.getRendererId().equalsIgnoreCase("org.cytoscape.ding"))
+				return view;
 		}
 		return null;
 	}

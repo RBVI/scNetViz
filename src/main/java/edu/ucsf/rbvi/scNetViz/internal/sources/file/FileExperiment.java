@@ -31,9 +31,13 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Source;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
+import edu.ucsf.rbvi.scNetViz.internal.sources.file.readers.DenseReader;
+import edu.ucsf.rbvi.scNetViz.internal.sources.file.readers.ExpressionData;
+import edu.ucsf.rbvi.scNetViz.internal.sources.file.readers.HDF5Reader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.utils.FileUtils;
+import edu.ucsf.rbvi.scNetViz.internal.utils.LogUtils;
 
 /**
  * An {@link Experiment} read from local files.
@@ -45,6 +49,8 @@ public class FileExperiment implements Experiment {
 	List<String[]> rowTable = null;
 	List<String[]> colTable = null;
 	MatrixMarket mtx = null;
+	private boolean is10x = false;
+	private String[] featureTypes = null;
 	final List<Category> categories;
 	Map<String,double[]> tSNE;
 	String plotType = null;
@@ -128,61 +134,85 @@ public class FileExperiment implements Experiment {
 	public void setDiffExp(DifferentialExpression de) { diffExp = de; }
 
 	/**
-	 * Read the matrix and its row and column label files from the file named in
-	 * the metadata, which may be a directory, a zip file, or a (gzipped) tar file.
+	 * Read the matrix and its row and column labels from the file named in the metadata.  This can be:
+	 * <ul>
+	 * <li>a directory, zip file, or (gzipped) tar file that has a Matrix Market file and its label files,
+	 * including the ones from 10x Genomics</li>
+	 * <li>a Matrix Market file that is in the same directory as its label files</li>
+	 * <li>an HDF5 file from 10x Genomics, or an AnnData file</li>
+	 * <li>a (gzipped) text file with all of the values, separated by commas or tabs</li>
+	 * </ul>
 	 *
 	 * @param monitor monitor to report progress to
 	 * @param skipFirst skip the first line of the row and column label files
+	 * @param cellsInRows if it is a text file with all of the values, whether there is a line for each cell
+	 * @throws RuntimeException if it can't be read
 	 */
-	public void readMTX (final TaskMonitor monitor, boolean skipFirst) {
+	public void readMTX (final TaskMonitor monitor, boolean skipFirst, boolean cellsInRows) {
 		// Initialize
 		mtx = null;
 		colTable = null;
 		rowTable = null;
+		featureTypes = null;
+		is10x = false;
 
-		// Get the URI
-		File mtxFile = (File)fileMetadata.get(FileMetadata.FILE);
-
-		// Three possibilities:
-		// 1) Directory
-		// 2) ZIP file
-		// 3) Tar.gz file
+		File file = (File)fileMetadata.get(FileMetadata.FILE);
+		String name = file.getName();
 
 		try {
-			if (mtxFile.isDirectory()) {
-				for (File f: mtxFile.listFiles()) {
-					readFile(monitor, f, skipFirst);
-				}
-			} else if (FileUtils.isZip(mtxFile.getName())) {
-				ZipInputStream zipStream = FileUtils.getZipInputStream(mtxFile);
-				ZipEntry entry;
-				while ((entry = zipStream.getNextEntry()) != null) {
-					readFile(monitor, entry.getName(), zipStream, skipFirst);
-					zipStream.closeEntry();
-				}
-				zipStream.close();
-			} else if (FileUtils.isTar(mtxFile.getName())) {
-				TarArchiveInputStream tarStream = FileUtils.getTarInputStream(mtxFile);
-				TarArchiveEntry entry;
-				while ((entry = tarStream.getNextTarEntry()) != null) {
-					if (FileUtils.isGzip(entry.getName())) {
-						InputStream stream = FileUtils.getGzipStream(tarStream);
-						readFile(monitor, entry.getName(), stream, skipFirst);
-					} else {
-						readFile(monitor, entry.getName(), tarStream, skipFirst);
+			if (file.isDirectory()) {
+				File[] files = file.listFiles();
+				if (files != null)
+					for (File f: files) readFile(monitor, f, skipFirst);
+			} else if (!file.isFile()) {
+				throw new FileNotFoundException("the file doesn't exist");
+			} else if (HDF5Reader.isHDF5(file)) {
+				setData(HDF5Reader.read(file, monitor), name, monitor);
+			} else if (FileUtils.isZip(name)) {
+				try (ZipInputStream zipStream = FileUtils.getZipInputStream(file)) {
+					ZipEntry entry;
+					while ((entry = zipStream.getNextEntry()) != null) {
+						if (!entry.isDirectory())
+							readFile(monitor, entry.getName(), zipStream, skipFirst);
+						zipStream.closeEntry();
 					}
 				}
-				tarStream.close();
+			} else if (FileUtils.isTar(name)) {
+				try (TarArchiveInputStream tarStream = FileUtils.getTarInputStream(file)) {
+					TarArchiveEntry entry;
+					while ((entry = tarStream.getNextTarEntry()) != null) {
+						if (!entry.isDirectory())
+							readFile(monitor, entry.getName(), tarStream, skipFirst);
+					}
+				}
+			} else if (isMtxFile(name)) {
+				readFile(monitor, file, skipFirst);
+				// The labels have the same name, except for the end
+				String prefix = name.substring(0, name.lastIndexOf(".mtx"));
+				if (prefix.endsWith("matrix")) prefix = prefix.substring(0, prefix.length()-6);
+				File[] files = file.getAbsoluteFile().getParentFile().listFiles();
+				if (files != null)
+					for (File f: files)
+						if (f.getName().startsWith(prefix) && !isMtxFile(f.getName())) readFile(monitor, f, skipFirst);
 			} else {
-				readFile(monitor, mtxFile, skipFirst);
+				setData(DenseReader.read(file, cellsInRows, monitor), name, monitor);
 			}
-		} catch (FileNotFoundException e) {
-			monitor.showMessage(TaskMonitor.Level.ERROR, "No such file: '"+mtxFile.getName()+"'");
-			return;
-		} catch(IOException e) {
-			monitor.showMessage(TaskMonitor.Level.ERROR, "Error reading file: '"+mtxFile.getName()+"': "+e.getMessage());
-			e.printStackTrace();
-			return;
+
+			if (mtx == null)
+				throw new IOException("there isn't a Matrix Market (.mtx) file");
+			if (rowTable == null || colTable == null)
+				throw new IOException("there isn't a file with the names of the "+(rowTable == null ? "genes" : "cells"));
+			if (rowTable.size() != mtx.getNRows() || colTable.size() != mtx.getNCols())
+				throw new IOException("the matrix has "+mtx.getNRows()+" genes and "+mtx.getNCols()+
+				                      " cells, but there are names for "+rowTable.size()+" and "+colTable.size()+
+				                      ".  If those files have a header, use the option to skip the first line.");
+			if (is10x)
+				setData(ExpressionData.from10x(mtx, rowTable, colTable, featureTypes), name, monitor);
+			if (mtx.getNRows() == 0 || mtx.getNCols() == 0)
+				throw new IOException("there aren't any genes or cells with data");
+		} catch (IOException e) {
+			mtx = null;
+			throw new RuntimeException("Unable to read '"+name+"': "+e.getMessage(), e);
 		}
 
 		scNVManager.addExperiment(accession, this);
@@ -190,24 +220,60 @@ public class FileExperiment implements Experiment {
 		// Start uploading the matrix for the remote calculations
 		mtx.uploadInBackground(this, false);
 
-		System.out.println("mtx has "+mtx.getNRows()+" rows and "+mtx.getNCols()+" columns");
+		LogUtils.log(monitor, TaskMonitor.Level.INFO, "Read "+mtx.getNRows()+" genes and "+mtx.getNCols()+" cells");
+	}
+
+	/** Use data that was read from another format */
+	private void setData(ExpressionData data, String name, TaskMonitor monitor) {
+		mtx = data.createMatrix(scNVManager, name);
+		rowTable = data.getGeneTable();
+		colTable = data.getCellTable();
+		if (data.getAnnotations().isEmpty()) return;
+
+		// Make a category with a row for each annotation
+		List<String[]> lines = new ArrayList<>();
+		String[] header = new String[colTable.size()+1];
+		header[0] = "Annotation";
+		for (int i = 0; i < colTable.size(); i++) header[i+1] = colTable.get(i)[0];
+		lines.add(header);
+		for (Map.Entry<String, String[]> annotation: data.getAnnotations().entrySet()) {
+			String[] line = new String[header.length];
+			line[0] = annotation.getKey();
+			System.arraycopy(annotation.getValue(), 0, line, 1, header.length-1);
+			lines.add(line);
+		}
+		addCategory(FileCategory.createCategory(scNVManager, this, "Cell annotations", "text", lines,
+		                                        false, 1, 0, false, null, monitor));
 	}
 
 	private void readFile(TaskMonitor monitor, File f, boolean skipFirst) throws IOException {
-		InputStream stream = new FileInputStream(f);
-		readFile(monitor, f.getName(), stream, skipFirst);
+		if (f.isDirectory()) return;
+		try (InputStream stream = new FileInputStream(f)) {
+			readFile(monitor, f.getName(), stream, skipFirst);
+		}
 	}
 
 	private void readFile(TaskMonitor monitor, String name, InputStream stream,
 	                      boolean skipFirst) throws IOException {
-		if (isColumnFile(name)) {
+		// Skip hidden files, such as the ones that macOS adds to zip files
+		if (FileUtils.baseName(name).startsWith(".")) return;
+
+		if (isMtxFile(name)) {
+			if (mtx != null)
+				throw new IOException("there is more than one Matrix Market (.mtx) file");
+			mtx = new MatrixMarket(scNVManager, null, null);
+			if (rowTable != null)
+				mtx.setRowTable(rowTable, rowIndexKey);
+			if (colTable != null)
+				mtx.setColumnTable(colTable, columnIndexKey);
+
+			mtx.readMTX(monitor, stream, name);
+		} else if (isColumnFile(name)) {
 			colTable = CSVReader.readCSV(monitor, stream, name);
 
 			if (skipFirst) {
 				if (colTable.size() > 1)
 					colTable.remove(0);
-				// See if the first line is a header
-				// FileUtils.skipHeader(colTable);
 			}
 
 			columnIndexKey = getColumnIndex(colTable, name);
@@ -219,23 +285,32 @@ public class FileExperiment implements Experiment {
 			if (skipFirst) {
 				if (rowTable.size() > 1)
 					rowTable.remove(0);
-				// See if the first line is a header
-				// FileUtils.skipHeader(rowTable);
 			}
 
+			if (is10xFeatures(name)) convertFeatures();
 			rowIndexKey = getRowIndex(rowTable, name);
 			if (mtx != null) {
 				mtx.setRowTable(rowTable, rowIndexKey);
 			}
-		} if (isMtxFile(name)) {
-			mtx = new MatrixMarket(scNVManager, null, null);
-			if (rowTable != null)
-				mtx.setRowTable(rowTable, rowIndexKey);
-			if (colTable != null)
-				mtx.setColumnTable(colTable, columnIndexKey);
-
-			mtx.readMTX(monitor, stream, name);
 		}
+	}
+
+	/**
+	 * 10x Genomics' files have the ID, the name, and (since version 3 of Cell Ranger) the type of each feature.
+	 * Put the ID in the first two columns, like the files from the Single Cell Expression Atlas, so that we
+	 * also use it when this is saved in a session.
+	 */
+	private void convertFeatures() {
+		is10x = true;
+		boolean hasTypes = true;
+		List<String[]> table = new ArrayList<>();
+		for (String[] row: rowTable) {
+			hasTypes &= row.length > 2;
+			table.add(new String[] {row[0], row[0], row.length > 1 ? row[1] : row[0]});
+		}
+		if (hasTypes)
+			featureTypes = rowTable.stream().map(row -> row[2]).toArray(String[]::new);
+		rowTable = table;
 	}
 
 	public String toString() {
@@ -400,7 +475,9 @@ public class FileExperiment implements Experiment {
 
 	public boolean isColumnFile(String fileName) {
 		String name = FileUtils.baseName(fileName);
-		if (name.endsWith(".mtx_cols") || name.contains("colLabels") || name.startsWith("barcodes")) {
+		if (name.endsWith(".mtx_rows")) return false;
+		if (name.endsWith(".mtx_cols") || name.contains("colLabels") || name.startsWith("barcodes") ||
+		    name.endsWith("barcodes.tsv")) {
 			return true;
 		}
 		return false;
@@ -408,10 +485,18 @@ public class FileExperiment implements Experiment {
 
 	public boolean isRowFile(String fileName) {
 		String name = FileUtils.baseName(fileName);
-		if (name.endsWith(".mtx_rows") || name.contains("rowLabels") || name.startsWith("features")) {
+		if (name.endsWith(".mtx_cols")) return false;
+		if (name.endsWith(".mtx_rows") || name.contains("rowLabels") || is10xFeatures(fileName)) {
 			return true;
 		}
 		return false;
+	}
+
+	/** These are called genes.tsv before version 3 of Cell Ranger, and often have the sample's name first */
+	private boolean is10xFeatures(String fileName) {
+		String name = FileUtils.baseName(fileName);
+		if (name.endsWith(".mtx_rows") || name.endsWith(".mtx_cols")) return false;
+		return name.startsWith("features") || name.endsWith("features.tsv") || name.endsWith("genes.tsv");
 	}
 
 	public boolean isMtxFile(String fileName) {
