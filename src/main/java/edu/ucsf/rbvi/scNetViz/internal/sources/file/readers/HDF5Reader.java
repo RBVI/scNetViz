@@ -5,6 +5,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Array;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import edu.ucsf.rbvi.scNetViz.internal.utils.NumberUtils;
 import io.jhdf.HdfFile;
 import io.jhdf.api.Attribute;
 import io.jhdf.api.Dataset;
+import io.jhdf.api.dataset.ChunkedDataset;
 import io.jhdf.api.Group;
 import io.jhdf.api.Node;
 import io.jhdf.exceptions.HdfException;
@@ -29,19 +31,26 @@ import io.jhdf.filter.FilterManager;
  * (.h5), and AnnData files (.h5ad), which scanpy uses.
  * <p>
  * scNetViz compares the means of the values, so they shouldn't be logarithms.  If scanpy calculated the log of the
- * values in an AnnData file, this reverses it.
+ * values in an AnnData file, this reverses it.  Files from CZ CELLxGENE always have the original counts, so this uses
+ * those instead: their main matrix can be transformed in any way, without a note that says how.
  */
 public class HDF5Reader {
 	private static final byte[] SIGNATURE = {(byte)0x89, 'H', 'D', 'F', '\r', '\n', 0x1a, '\n'};
 	/** Annotations with more groups than this are probably identifiers */
 	private static final int MAX_GROUPS = 200;
 	private static final String UNASSIGNED = "unassigned";
+	private static final String ONTOLOGY_SUFFIX = "_ontology_term_id";
 	/** The log of any number that is likely to be in the file is less than this */
 	private static final double MAX_LOG = 30;
 	/** The same, when there isn't a note that these are logs.  This is the log of 3 million. */
 	private static final double MAX_UNMARKED_LOG = 15;
+	/** Counts are scaled to this total for each cell, the same as in the Single Cell Expression Atlas */
+	private static final double COUNTS_PER_MILLION = 1e6;
 	/** How much of a dense matrix to read at the same time */
 	private static final int BLOCK_VALUES = 1 << 24;
+	/** Read longer lists a chunk at a time */
+	private static final int MIN_CHUNKED = 1 << 20;
+	private static final int MAX_LENGTH = Integer.MAX_VALUE-8;
 	private static final String[] NAME_COLUMNS = {"feature_name", "gene_symbols", "gene_symbol", "gene_name",
 	                                              "gene_names", "symbol", "gene_ids", "gene_id"};
 
@@ -158,6 +167,19 @@ public class HDF5Reader {
 		Table cells = new Table(file.getChild("obs"));
 
 		ExpressionData data = null;
+		if (isCellxGene()) {
+			boolean hasRaw = rawX != null && rawVar != null;
+			if (hasRaw || x != null)
+				data = readMatrix(hasRaw ? rawX : x, cells, new Table(hasRaw ? rawVar : file.getChild("var")));
+			if (data != null && data.isCounts()) {
+				data.normalize(COUNTS_PER_MILLION);
+				log(TaskMonitor.Level.INFO, "Using the original counts, as counts per million for each cell");
+				readAnnotations(cells, data);
+				return data;
+			}
+			data = null;
+		}
+
 		boolean negative = false;
 		if (x != null) {
 			data = readMatrix(x, cells, new Table(file.getChild("var")));
@@ -176,9 +198,24 @@ public class HDF5Reader {
 			    "Fold changes won't be correct.");
 		}
 		undoLog(data);
+		readAnnotations(cells, data);
+		return data;
+	}
 
+	/** @return true if this is in the format that CZ CELLxGENE requires, which has the original counts */
+	private boolean isCellxGene() {
+		Node uns = file.getChildren().get("uns");
+		Node reference = uns instanceof Group ? ((Group)uns).getChildren().get("schema_reference") : null;
+		return reference instanceof Dataset &&
+		       String.valueOf(((Dataset)reference).getData()).contains("chanzuckerberg/single-cell-curation");
+	}
+
+	private void readAnnotations(Table cells, ExpressionData data) {
 		for (String name: cells.columns.keySet()) {
 			if (name.equals(cells.indexName)) continue;
+			// These are the same groups as the column with their names
+			if (name.endsWith(ONTOLOGY_SUFFIX) &&
+			    cells.columns.containsKey(name.substring(0, name.length()-ONTOLOGY_SUFFIX.length()))) continue;
 			String[] groups;
 			try {
 				groups = cells.getGroups(name);
@@ -191,7 +228,6 @@ public class HDF5Reader {
 			int count = new HashSet<>(Arrays.asList(groups)).size();
 			if (count > 1 && count <= MAX_GROUPS) data.annotations.put(name, groups);
 		}
-		return data;
 	}
 
 	/**
@@ -242,8 +278,8 @@ public class HDF5Reader {
 		} else {
 			Group group = (Group)node;
 			int[] starts = toInts(getData(group, "indptr"));
-			int[] indices = toInts(getData(group, "indices"));
-			double[] values = toDoubles(getData(group, "data"));
+			int[] indices = readInts(group, "indices");
+			double[] values = readDoubles(group, "data");
 			String format = getString(group, "encoding-type");
 			if (format == null) format = getString(group, "h5sparse_format");
 			if (format == null) throw new IOException("This AnnData file has an unknown type of matrix");
@@ -273,15 +309,20 @@ public class HDF5Reader {
 		if (size.length != 2 || size[0] != data.cellTable.size() || size[1] != data.nGenes)
 			throw new IOException("The size of the matrix is different from the number of names");
 		int block = Math.max(1, BLOCK_VALUES/Math.max(1, size[1]));
+		if (matrix instanceof ChunkedDataset) {
+			// Don't read any of the chunks twice
+			int chunk = ((ChunkedDataset)matrix).getChunkDimensions()[0];
+			block = Math.max(1, block/chunk)*chunk;
+		}
 		data.starts = new int[size[0]+1];
 		data.genes = new int[1 << 16];
 		data.values = new double[1 << 16];
 		int count = 0;
 		for (int first = 0; first < size[0]; first += block) {
 			int rows = Math.min(block, size[0]-first);
-			Object part = matrix.getData(new long[] {first, 0}, new int[] {rows, size[1]});
+			double[][] part = readRows(matrix, first, rows);
 			for (int i = 0; i < rows; i++) {
-				double[] row = toDoubles(Array.get(part, i));
+				double[] row = part[i];
 				for (int gene = 0; gene < row.length; gene++) {
 					if (row[gene] == 0.0) continue;
 					if (count == data.values.length) {
@@ -387,6 +428,71 @@ public class HDF5Reader {
 		Node node = group.getChildren().get(name);
 		if (!(node instanceof Dataset)) throw new IOException("The file doesn't have '"+group.getPath()+name+"'");
 		return ((Dataset)node).getData();
+	}
+
+	/**
+	 * Read one of the chunks that a dataset is stored in.  Dataset.getData(offset, size) can't be used for these: in
+	 * the last version of jHDF that works with Java 8, everything after the first chunk is 0.
+	 *
+	 * @param offset where the chunk starts
+	 * @return its values, in one list.  Chunks at the end of the dataset have extra ones.
+	 */
+	private static Object readChunk(ChunkedDataset dataset, int... offset) {
+		int size = 1;
+		for (int length: dataset.getChunkDimensions()) size *= length;
+		return dataset.getDataType().fillData(ByteBuffer.wrap(dataset.getDecompressedChunk(offset)), new int[] {size}, null);
+	}
+
+	/**
+	 * @return the list as chunks, or null if it isn't, or it is short enough to read all of it.  Reading the chunks
+	 * uses much less memory, and jHDF can't read more than 2 GB at once.
+	 */
+	private static ChunkedDataset getChunks(Group group, String name) throws IOException {
+		Node node = group.getChildren().get(name);
+		if (!(node instanceof Dataset) || ((Dataset)node).getDimensions().length != 1) return null;
+		if (((Dataset)node).getSize() > MAX_LENGTH) throw new IOException("The matrix has too many values");
+		return node instanceof ChunkedDataset && ((Dataset)node).getSize() > MIN_CHUNKED ? (ChunkedDataset)node : null;
+	}
+
+	private static int[] readInts(Group group, String name) throws IOException {
+		ChunkedDataset list = getChunks(group, name);
+		if (list == null) return toInts(getData(group, name));
+		int[] result = new int[(int)list.getSize()];
+		int chunk = list.getChunkDimensions()[0];
+		for (long start = 0; start < result.length; start += chunk)
+			System.arraycopy(toInts(readChunk(list, (int)start)), 0, result, (int)start, (int)Math.min(chunk, result.length-start));
+		return result;
+	}
+
+	private static double[] readDoubles(Group group, String name) throws IOException {
+		ChunkedDataset list = getChunks(group, name);
+		if (list == null) return toDoubles(getData(group, name));
+		double[] result = new double[(int)list.getSize()];
+		int chunk = list.getChunkDimensions()[0];
+		for (long start = 0; start < result.length; start += chunk)
+			System.arraycopy(toDoubles(readChunk(list, (int)start)), 0, result, (int)start, (int)Math.min(chunk, result.length-start));
+		return result;
+	}
+
+	/** @return some of the rows of a matrix.  If it is in chunks, the first row has to be at the start of one. */
+	private static double[][] readRows(Dataset matrix, int first, int rows) throws IOException {
+		int columns = matrix.getDimensions()[1];
+		double[][] result = new double[rows][];
+		if (!(matrix instanceof ChunkedDataset)) {
+			Object part = matrix.getData(new long[] {first, 0}, new int[] {rows, columns});
+			for (int i = 0; i < rows; i++) result[i] = toDoubles(Array.get(part, i));
+			return result;
+		}
+		for (int i = 0; i < rows; i++) result[i] = new double[columns];
+		int[] chunk = ((ChunkedDataset)matrix).getChunkDimensions();
+		for (int row = 0; row < rows; row += chunk[0]) {
+			for (int column = 0; column < columns; column += chunk[1]) {
+				double[] values = toDoubles(readChunk((ChunkedDataset)matrix, first+row, column));
+				for (int i = 0; i < Math.min(chunk[0], rows-row); i++)
+					System.arraycopy(values, i*chunk[1], result[row+i], column, Math.min(chunk[1], columns-column));
+			}
+		}
+		return result;
 	}
 
 	private static String getString(Node node, String name) {

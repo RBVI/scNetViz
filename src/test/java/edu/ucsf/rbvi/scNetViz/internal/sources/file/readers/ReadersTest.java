@@ -64,7 +64,7 @@ public class ReadersTest {
 
 	@Test
 	public void testAnnData() throws Exception {
-		for (String name: new String[] {"csr_lzf.h5ad", "csc.h5ad", "dense.h5ad", "scaled.h5ad"}) {
+		for (String name: new String[] {"csr_lzf.h5ad", "csc.h5ad", "dense.h5ad", "dense_chunks.h5ad", "scaled.h5ad"}) {
 			ExpressionData data = readHDF5(name);
 			check(name, data, true);
 			// The others have numbers, or only one group
@@ -75,6 +75,33 @@ public class ReadersTest {
 				assertEquals(cell == 2 ? "unassigned" : "c"+cell%3, clusters[cell]);
 				assertEquals(cell%4 == 0, Boolean.parseBoolean(doublets[cell]));
 			}
+		}
+	}
+
+	@Test
+	public void testCellxGene() throws Exception {
+		ExpressionData data = readHDF5("cellxgene.h5ad");
+		assertEquals("[cell_type, cluster, doublet]", data.getAnnotations().keySet().toString());
+		double[][] values = data.createMatrix(TestUtils.createManager(), "cellxgene").getDoubleMatrix(0);
+		assertEquals("gene3", data.getGeneTable().get(3)[2]);
+		for (int cell = 0; cell < CELLS; cell++) {
+			double sum = 0;
+			for (int gene = 0; gene < GENES; gene++) sum += value(cell, gene);
+			// The counts, per million
+			for (int gene = 0; gene < GENES; gene++)
+				assertEquals(value(cell, gene)/sum*1e6, values[gene][cell], 1e-6);
+		}
+	}
+
+	/** Long enough that this doesn't read the lists all at once */
+	@Test
+	public void testChunks() throws Exception {
+		ExpressionData data = readHDF5("long.h5ad");
+		assertEquals(1500, data.starts.length-1);
+		assertEquals(1500*800, data.values.length);
+		for (int i = 0; i < data.values.length; i++) {
+			assertEquals(i%800, data.genes[i]);
+			assertEquals(i%7+1, data.values[i], 0);
 		}
 	}
 

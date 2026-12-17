@@ -2,8 +2,9 @@
 
 scNetViz is a [Cytoscape](https://cytoscape.org) app for exploring single-cell
 RNA-seq experiments as networks. It loads an expression matrix (genes × cells)
-from the EBI [Single Cell Expression Atlas](https://www.ebi.ac.uk/gxa/sc/) or
-from [local files](#file-formats) (10x Genomics, AnnData, Matrix Market, or
+from the EBI [Single Cell Expression Atlas](https://www.ebi.ac.uk/gxa/sc/),
+[CZ CELLxGENE](https://cellxgene.cziscience.com/), or
+[local files](#file-formats) (10x Genomics, AnnData, Matrix Market, or
 CSV/TSV), finds the genes that are differentially
 expressed in each group of cells (cluster or design factor), and builds a
 STRING protein network for each group, colored by fold change. It also
@@ -19,7 +20,7 @@ User documentation: <http://www.rbvi.ucsf.edu/cytoscape/scNetViz/index.shtml>
 | Format | Files | Notes |
 | --- | --- | --- |
 | 10x Genomics | The `.h5` file, or the directory (or a zip or tar file of it) with `matrix.mtx`, `barcodes.tsv`, and `features.tsv` or `genes.tsv` | From any version of Cell Ranger. Antibodies and other features that aren't genes are left out, and so are barcodes without any genes. |
-| AnnData | `.h5ad` | If the main matrix was scaled, this uses `raw`. Logarithms are converted back, because scNetViz calculates fold changes from the means. Cell annotations with 2 to 200 groups become a category. |
+| AnnData | `.h5ad` | If the main matrix was scaled, this uses `raw`. Logarithms are converted back, because scNetViz calculates fold changes from the means. Files from CZ CELLxGENE always have the original counts, so this uses those instead, as counts per million. Cell annotations with 2 to 200 groups become a category. |
 | Matrix Market | A directory, zip, or tar file with `.mtx`, `.mtx_rows`, and `.mtx_cols` files, or the `.mtx` file if the others are next to it | What the Single Cell Expression Atlas uses. |
 | CSV or TSV | A text file with all of the values, with a line for each gene | Separated by commas, tabs, or semicolons. The first line has the names of the cells. There can be more than one column of gene names. Use the *cells in rows* option if there is a line for each cell. |
 
@@ -63,7 +64,7 @@ TaskFactories (menus +    Experiments.json + data files              └──> 
 ### Startup: `CyActivator`
 
 `CyActivator.start()` creates the single `ScNVManager`, registers the data
-sources (`GXASource`, `FileSource`), and registers every menu item and
+sources (`GXASource`, `CellxGeneSource`, `FileSource`), and registers every menu item and
 `scnetviz` command as a Cytoscape `TaskFactory` service. Each source registers
 its own load/list commands. It finally starts loading the STRING species list
 in the background (`Species.loadSpecies`).
@@ -72,7 +73,7 @@ in the background (`Species.loadSpecies`).
 
 | Type | Role |
 | --- | --- |
-| `Source` | A provider of experiments (`GXASource`, `FileSource`). Also rebuilds its experiments when a session is loaded. |
+| `Source` | A provider of experiments (`GXASource`, `CellxGeneSource`, `FileSource`). Also rebuilds its experiments when a session is loaded. |
 | `Experiment` | One single-cell experiment: the expression `Matrix`, its `Category` list, `Metadata`, the latest `DifferentialExpression`, and the current cell embedding. |
 | `Matrix` | A labeled 2-D matrix; `DoubleMatrix`, `IntegerMatrix` and `StringMatrix` add typed access. `SimpleMatrix` is the shared base class. |
 | `MatrixMarket` | The expression matrix, read from Matrix Market (`.mtx`) files with separate row (gene) and column (cell) label files, or created from another format. It only stores the values that aren't 0, sorted by cell. ERCC spike-in rows are treated as controls and left out of the analysis. It can upload a zipped copy of itself to the web service (`upload`). |
@@ -86,6 +87,13 @@ in the background (`Species.loadSpecies`).
   of experiments as JSON and shows them in `GXAEntryFrame`. `GXAExperiment`
   downloads the normalized matrix (keeping a copy for 30 days, see `GXACache`) plus the Atlas clusters (`GXACluster`) and
   experimental design (`GXADesign`).
+* `sources/cellxgene`: CZ CELLxGENE Discover. `CellxGeneSource` fetches the
+  list of datasets as JSON and shows them in `DatasetsFrame`. The accession is
+  the dataset's ID, which is also in the address of its page. Each one is an
+  AnnData file, so `CellxGeneDownload` downloads it (keeping up to 2 GB of the
+  most recent files) and `FileExperiment` reads it. The cell types are the
+  default row of its category. Datasets can be too large: each value that isn't
+  0 needs at least 12 bytes of memory, and there can't be more than 2.1 billion.
 * `sources/file`: local files. `FileExperiment` finds out which format it is, and
   reads Matrix Market files from a directory, zip, or (gzipped) tar file. The
   classes in `sources/file/readers` read the others: `HDF5Reader` (10x Genomics
@@ -107,7 +115,7 @@ All user actions are Cytoscape `Task`s, created by `TaskFactory` classes that
 automation and scripting.
 
 1. **Load an experiment**: `scnetviz load gxa experiment` /
-   `scnetviz load experiment file`. The experiment is shown in its own window
+   `scnetviz load cellxgene experiment` / `scnetviz load experiment file`. The experiment is shown in its own window
    (`ExperimentFrame`) with expression and categories tabs.
 2. **Add categories (optional)**: `RemoteLouvainTask` / `RemoteLeidenTask`
    (`scnetviz add louvain|leiden category`) or `scnetviz add file category`.

@@ -81,6 +81,12 @@ public class DifferentialExpression extends SimpleMatrix implements DoubleMatrix
 			}
 		}
 		this.category = catTemp;
+		if (json.get("row") instanceof Number)
+			this.categoryRow = ((Number)json.get("row")).intValue();
+		if (json.get("ddrCutoff") instanceof Number)
+			this.dDRCutoff = ((Number)json.get("ddrCutoff")).doubleValue();
+		if (json.get("log2FCCutoff") instanceof Number)
+			this.log2FCCutoff = ((Number)json.get("log2FCCutoff")).doubleValue();
 
 		List<String[]> matrixLines = null;
 		try {

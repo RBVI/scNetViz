@@ -2,8 +2,9 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.file;
 
 import java.io.File;
 
-import java.util.List;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.json.simple.JSONObject;
 
@@ -38,29 +39,20 @@ public class FileMetadata extends HashMap<String, Object> implements Metadata {
 	}
 
 	public String toJSON() {
-		String json = "{";
-		for (String key: keySet()) {
-			Object v = get(key);
-			json += "\""+key+"\":";
-			if (v instanceof List) {
-				json += "[";
-				for (Object lv: (List)v) {
-					json += "\""+lv.toString()+"\""+",";
-				}
-				json = json.substring(0, json.length()-1)+"],";
-			} else {
-				json+="\""+v.toString()+"\",";
-			}
-		}
-		return json.substring(0, json.length()-1)+"}";
+		Map<String, Object> values = new LinkedHashMap<>(this);
+		values.computeIfPresent(FILE, (key, file) -> file.toString());
+		return JSONObject.toJSONString(values);
 	}
 
-	/*
-	Getting experiment: {"file":"\/var\/tmp\/TCGA_BRCA\/TCGA_BRCA.expression.fpkm.zip","species":"Homo sapiens","description":"Experiment loaded from file","accession":"TCGA_BRCA.expression.fpkm.zip","type":"File"}
-  */
-	public static FileMetadata fromJSON(JSONObject metadata) {
-		File f = new File((String)metadata.get("file"));
-		FileMetadata fm = new FileMetadata(f);
-		return fm;
+	/**
+	 * @param json the metadata that was saved in a session
+	 */
+	public static FileMetadata fromJSON(JSONObject json) {
+		FileMetadata metadata = new FileMetadata(new File((String)json.get(FILE)));
+		for (Object entry: json.entrySet()) {
+			String key = (String)((Map.Entry<?, ?>)entry).getKey();
+			if (!key.equals(FILE)) metadata.put(key, ((Map.Entry<?, ?>)entry).getValue());
+		}
+		return metadata;
 	}
 }
