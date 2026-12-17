@@ -7,6 +7,9 @@ import org.cytoscape.work.TaskMonitor;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 
+/**
+ * Fetches the list of Expression Atlas experiments.
+ */
 public class GXAFetchEntriesTask extends AbstractTask {
 	final ScNVManager scManager;
 	final GXASource gxaSource;

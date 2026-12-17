@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -31,10 +30,8 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.border.BevelBorder;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
-import javax.swing.table.TableModel;
 
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.Task;
@@ -43,7 +40,6 @@ import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
@@ -54,9 +50,12 @@ import edu.ucsf.rbvi.scNetViz.internal.tasks.ExportCSVTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.HeatMapTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ViolinDiffExpTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ViolinGeneTask;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CyPlotUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
+/**
+ * Experiment window tab that shows the differential expression results, with
+ * controls for creating networks and showing heat map and violin plots.
+ */
 public class DiffExpTab extends JPanel {
 	final ScNVManager manager;
 	final Experiment experiment;
@@ -73,7 +72,7 @@ public class DiffExpTab extends JPanel {
 	JTextField log2FC;
 	JCheckBox positiveOnly;
 
-	public DiffExpTab(final ScNVManager manager, final Experiment experiment, 
+	public DiffExpTab(final ScNVManager manager, final Experiment experiment,
 	                  final ExperimentFrame expFrame, final Category currentCategory,
 										final DifferentialExpression diffExp) {
 		this.manager = manager;
@@ -91,6 +90,9 @@ public class DiffExpTab extends JPanel {
 		init();
 	}
 
+	/**
+	 * @param geneList the genes to select in the table
+	 */
 	public void selectGenes(List<String> geneList) {
 		// Clear the selection list
 		diffExpTable.clearSelection();
@@ -126,13 +128,13 @@ public class DiffExpTab extends JPanel {
 
 				String selectedLabel = categoryLabelMap.get(currentCategory).get(diffExp.getCategoryRow());
 
-				JComboBox<String> categoryBox = 
+				JComboBox<String> categoryBox =
 					new JComboBox<String>(labels.toArray(new String[1]));
 
 				categoryBox.setSelectedItem(selectedLabel);
 
 				// TODO: set our default value using currentCategory and the selectedRow
- 	     	categoryBox.addActionListener(new ActionListener() {
+				categoryBox.addActionListener(new ActionListener() {
 					public void actionPerformed(ActionEvent e) {
 						String newLabel = (String)categoryBox.getSelectedItem();
 
@@ -154,7 +156,7 @@ public class DiffExpTab extends JPanel {
 						// Refresh
 					}
 				});
-			 	Dimension size = new Dimension(250,25);
+				Dimension size = new Dimension(250,25);
 				categoryBox.setPreferredSize(size);
 				categoryBox.setMaximumSize(size);
 				categoryBox.setSize(size);
@@ -169,7 +171,7 @@ public class DiffExpTab extends JPanel {
 					public void actionPerformed(ActionEvent e) {
 					}
 				});
-			 	Dimension size = new Dimension(250,25);
+				Dimension size = new Dimension(250,25);
 				comparison.setPreferredSize(size);
 				comparison.setMaximumSize(size);
 				comparison.setSize(size);
@@ -236,7 +238,7 @@ public class DiffExpTab extends JPanel {
 				maxGenesLbl.setMaximumSize(new Dimension(65,35));
 				settingsPanel1.add(maxGenesLbl);
 			}
-			
+
 			{
 				maxGenes = new JTextField(manager.getSetting(SETTING.MAX_GENES));
 				maxGenes.setFont(new Font("SansSerif", Font.PLAIN, 10));
@@ -247,40 +249,8 @@ public class DiffExpTab extends JPanel {
 			settingsPanel.add(settingsPanel1);
 			settingsPanel.add(Box.createRigidArea(new Dimension(15,0)));
 
-			/*
 			{
-				JLabel orLbl = new JLabel(" OR ");
-				orLbl.setFont(new Font("SansSerif", Font.BOLD, 10));
-				orLbl.setMaximumSize(new Dimension(35,35));
-				settingsPanel.add(orLbl);
-				settingsPanel.add(Box.createRigidArea(new Dimension(5,0)));
-			}
-
-			JPanel settingsPanel2 = new JPanel();
-			settingsPanel2.setAlignmentX(Component.LEFT_ALIGNMENT);
-			settingsPanel2.setLayout(new BoxLayout(settingsPanel2, BoxLayout.LINE_AXIS));
-			settingsPanel2.setBorder(BorderFactory.createEtchedBorder());
-			settingsPanel2.add(Box.createRigidArea(new Dimension(5,0)));
-			{
-				JLabel maxGenesLbl = new JLabel("Max genes");
-				maxGenesLbl.setFont(new Font("SansSerif", Font.BOLD, 10));
-				maxGenesLbl.setMaximumSize(new Dimension(70,35));
-				settingsPanel2.add(maxGenesLbl);
-			}
-
-			{
-				maxGenes = new JTextField(manager.getSetting(SETTING.TOP_GENES));
-				maxGenes.setFont(new Font("SansSerif", Font.PLAIN, 10));
-				maxGenes.setMaximumSize(new Dimension(50,35));
-				settingsPanel2.add(maxGenes);
-			}
-
-			settingsPanel.add(settingsPanel2);
-			settingsPanel.add(Box.createRigidArea(new Dimension(15,0)));
-			*/
-
-			{
-				positiveOnly = new JCheckBox("Positive only", 
+				positiveOnly = new JCheckBox("Positive only",
 				                             Boolean.parseBoolean(manager.getSetting(SETTING.POSITIVE_ONLY)));
 				positiveOnly.setFont(new Font("SansSerif", Font.BOLD, 10));
 				settingsPanel.add(positiveOnly);
@@ -292,14 +262,14 @@ public class DiffExpTab extends JPanel {
 				createNetwork.setFont(new Font("SansSerif", Font.BOLD, 10));
 				createNetwork.addActionListener(new ActionListener() {
 					public void actionPerformed(ActionEvent e) {
-            // Check the species first
-            String species = (String)experiment.getMetadata().get(Metadata.SPECIES);
-            if (Species.getSpecies(species) == null) {
-              JOptionPane.showMessageDialog(thisComponent, 
-                                            "<html>Can't create networks.<br/>Species <i>"+species+"</i> is not recognized by STRING</html>", 
+						// Check the species first
+						String species = (String)experiment.getMetadata().get(Metadata.SPECIES);
+						if (Species.getSpecies(species) == null) {
+							JOptionPane.showMessageDialog(thisComponent,
+                                            "<html>Can't create networks.<br/>Species <i>"+species+"</i> is not recognized by STRING</html>",
                                             "Unknown species", JOptionPane.ERROR_MESSAGE);
-              return;
-            }
+							return;
+						}
 						int maxNGenes = -1;
 						double log2FCCutoff = 1.0;
 						double fdr = .05;
@@ -337,28 +307,21 @@ public class DiffExpTab extends JPanel {
 
 		JPanel buttonsPanelRight = new JPanel(new GridLayout(3, 1));
 		buttonsPanelRight.setBorder(BorderFactory.createEmptyBorder(0,0,0,10));
-		// buttonsPanelRight.setLayout(new BoxLayout(buttonsPanelRight, BoxLayout.PAGE_AXIS));
 		{
-			// buttonsPanelRight.add(Box.createVerticalGlue());
 			buttonsPanelRight.add(new JLabel(" "));
 
 			{
-				// buttonsPanelRight.add(Box.createHorizontalGlue());
 				Map<String, Task> map = new LinkedHashMap<>();
 				map.put("Heatmap", new HeatMapTaskWrapper());
 				map.put("Violin (diff exp)", new ViolinDiffExpTaskWrapper());
 				map.put("Violin (gene)", new ViolinGeneTaskWrapper());
 				PullDownMenu plotMenu = new PullDownMenu(manager, "View Plots", map, null);
-				// plotMenu.setPreferredSize(new Dimension(100, 25));
-				// plotMenu.setMaximumSize(new Dimension(100, 25));
 				buttonsPanelRight.add(plotMenu);
 			}
 
 			{
 				JButton export = new JButton("Export CSV");
 				export.setFont(new Font("SansSerif", Font.PLAIN, 10));
-				// export.setPreferredSize(new Dimension(100, 25));
-				// export.setMinimumSize(new Dimension(100, 25));
  	  	   export.addActionListener(new ActionListener() {
 					public void actionPerformed(ActionEvent e) {
 						ExportCSVTask task = new ExportCSVTask(manager, diffExp);
@@ -366,7 +329,6 @@ public class DiffExpTab extends JPanel {
 					}
 				});
 				buttonsPanelRight.add(export);
-				// buttonsPanelRight.add(Box.createHorizontalGlue());
 			}
 		}
 
@@ -436,7 +398,7 @@ public class DiffExpTab extends JPanel {
 			if (rows == null || rows.length == 0) {
 				SwingUtilities.invokeLater(new Runnable() {
 					public void run() {
-						JOptionPane.showMessageDialog(expFrame, "Gene row must be selected!", 
+						JOptionPane.showMessageDialog(expFrame, "Gene row must be selected!",
 						                              "No gene", JOptionPane.ERROR_MESSAGE);
 					}
 

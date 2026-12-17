@@ -7,6 +7,9 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 
+/**
+ * Creates {@link FileCategoryTask}s.
+ */
 public class FileCategoryTaskFactory extends AbstractTaskFactory {
 	final ScNVManager scManager;
 	final FileSource fileSource;
@@ -32,7 +35,7 @@ public class FileCategoryTaskFactory extends AbstractTaskFactory {
 	}
 
 	public boolean isReady() {
-		if (scManager.getExperiments() == null || scManager.getExperiments().size() == 0) 
+		if (scManager.getExperiments() == null || scManager.getExperiments().size() == 0)
 			return false;
 		return true;
 	}

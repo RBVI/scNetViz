@@ -4,60 +4,49 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 
-import java.io.File;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.imageio.ImageIO;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
-
-import org.cytoscape.application.swing.CytoPanelComponent2;
-import org.cytoscape.application.swing.CytoPanelName;
 
 import org.cytoscape.util.swing.IconManager;
 
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ProvidesTitle;
-import org.cytoscape.work.Task;
 import org.cytoscape.work.TaskIterator;
-import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCAExperiment;
-import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCAMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCASource;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ProcessAllTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.SettingsTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTask;
 
+/**
+ * Window that lists the Human Cell Atlas projects and lets the user load one.
+ */
 public class HCAEntryFrame extends JFrame {
 	final ScNVManager scNVManager;
 	JScrollPane scrollPane = null;
 	HCAEntryTable hcaEntryTable;
 	HCASource hcaSource;
-	// JCheckBox loadOnly;
 	Icon ico = null;
 	JButton viewButton = null;
 	JButton createButton = null;
@@ -80,7 +69,6 @@ public class HCAEntryFrame extends JFrame {
 			if (hcaSource.getMetadata().size() == 0) {
 				hcaSource.loadHCAEntries(null);
 			}
-
 
 			// Left panel == "Select an experiment"
 			// Right panel == settings & search
@@ -175,9 +163,9 @@ public class HCAEntryFrame extends JFrame {
 					});
 					viewButton.setEnabled(false);
 					middleButtonPanel.add(viewButton);
-	
+
 					middleButtonPanel.add(Box.createRigidArea(new Dimension(10,0)));
-	
+
 					createButton = new JButton("Create Networks");
 					createButton.setFont(new Font("SansSerif", Font.BOLD, 10));
 					createButton.addActionListener(new ActionListener() {
@@ -236,15 +224,14 @@ public class HCAEntryFrame extends JFrame {
 		}
 	}
 
-	// public boolean isLoadOnly() {
-// 		return loadOnly.isSelected();
-	// }
-
 	@Override
 	public String getTitle() {
 		return "Human Cell Atlas Browser";
 	}
 
+	/**
+	 * Downloads an experiment and shows its window.
+	 */
 	public class LoadExperimentTask extends AbstractTask {
 		String accession;
 		boolean isLoadOnly;

@@ -5,6 +5,10 @@ import org.apache.log4j.Logger;
 import org.cytoscape.application.CyUserLog;
 import org.cytoscape.work.TaskMonitor;
 
+/**
+ * Logging helpers that write to the task monitor when there is one and to the
+ * Cytoscape user log otherwise.
+ */
 public class LogUtils {
 	static Logger logger = Logger.getLogger(CyUserLog.NAME);
 
@@ -20,6 +24,11 @@ public class LogUtils {
 		log(null, TaskMonitor.Level.ERROR, message);
 	}
 
+	/**
+	 * @param taskMonitor the task monitor, or null to use the user log
+	 * @param level the message level
+	 * @param message the message
+	 */
 	public static void log(TaskMonitor taskMonitor, TaskMonitor.Level level, String message) {
 		if (taskMonitor != null) {
 			taskMonitor.showMessage(level, message);

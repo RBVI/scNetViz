@@ -1,7 +1,6 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -15,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -30,35 +28,27 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
-import javax.swing.table.TableModel;
 
 import org.cytoscape.work.FinishStatus;
 import org.cytoscape.work.ObservableTask;
-import org.cytoscape.work.Task;
-import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskIterator;
 import org.cytoscape.work.TaskObserver;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
-import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileCategoryTask;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks.FileCategoryTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.AbstractEmbeddingTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.CalculateDETask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ExportCSVTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteTSNETask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteUMAPTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.RemoteGraphTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.tSNETask;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CyPlotUtils;
 
+/**
+ * Experiment window tab that shows the categories (clusters, design factors)
+ * and starts the differential expression calculation for the selected category row.
+ */
 public class CategoriesTab extends JPanel implements TaskObserver {
 	final ScNVManager manager;
 	final Experiment experiment;
@@ -106,15 +96,7 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 		// Get the unsorted row labels
 		List<String> colLabels = currentCategory.getMatrix().getColLabels(0);
 
-		/*
-		System.out.println("ColLabels = ");
-		for (String lbl: colLabels) {
-			System.out.println(lbl);
-		}
-		*/
-
 		for (String assay: assayList) {
-			// System.out.println("Selecting assay: "+assay);
 			int index = colLabels.indexOf(assay);
 			index = catTable.convertColumnIndexToView(index);
 			catTable.setColumnSelectionInterval(index, index);
@@ -124,7 +106,6 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 		catTable.setColumnSelectionAllowed(false);
 		catTable.setRowSelectionAllowed(true);
 	}
-
 
 	@Override
 	public void allFinished(FinishStatus status) {
@@ -139,10 +120,9 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 		} else if (obsTask instanceof CalculateDETask) {
 			DifferentialExpression diffExp = obsTask.getResults(DifferentialExpression.class);
 			if (diffExp == null) {
-				// System.out.println("diffExp = null!");
 				SwingUtilities.invokeLater(new Runnable() {
 					public void run() {
-						JOptionPane.showMessageDialog(expFrame, "Differential expression calculation failed", 
+						JOptionPane.showMessageDialog(expFrame, "Differential expression calculation failed",
 						                              "DE Failure", JOptionPane.ERROR_MESSAGE);
 					}
 				});
@@ -169,14 +149,21 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 		expFrame.toFront();
 	}
 
+	/**
+	 * @param newCategory the category to show
+	 * @param newRow the category row to select
+	 */
 	public void changeCategory(Category newCategory, int newRow) {
-		// newCategory.setSelectedRow(newRow);
 		JTable categoryTable = getCategoryTable(newCategory);
 		categories.setSelectedItem(newCategory.toString());
 		if (newRow >= 0)
 			categoryTable.setRowSelectionInterval(newRow, newRow);
 	}
 
+	/**
+	 * Calculate differential expression for the current category row, as if the
+	 * user had pressed the button.
+	 */
 	public void recalculateDE() {
 		diffExpButton.doClick();
 	}
@@ -186,10 +173,6 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 		buttonsPanelLeft.setLayout(new BoxLayout(buttonsPanelLeft, BoxLayout.PAGE_AXIS));
 		buttonsPanelLeft.setAlignmentX(Component.LEFT_ALIGNMENT);
 		{
-			//JLabel experimentLabel = new ExperimentLabel(experiment);
-			//experimentLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-			//buttonsPanelLeft.add(experimentLabel);
-			// buttonsPanelLeft.add(Box.createRigidArea(new Dimension(0, 10)));
 
 			JLabel lbl = new JLabel("Available categories:");
 			lbl.setFont(new Font("SansSerif", Font.BOLD, 10));
@@ -198,19 +181,18 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 			buttonsPanelLeft.add(lbl);
 
 			categories = new JComboBox<String>(categoriesNameList.toArray(new String[1]));
-      categories.addActionListener(new ActionListener() {
+			categories.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					currentCategory = categoriesList.get(categories.getSelectedIndex());
 					JTable table = getCategoryTable(currentCategory);
 					SortableTableModel model = (SortableTableModel)table.getModel();
 					categoryPane.setViewportView(table);
-					// model.fireTableDataChanged();
 					categoryPane.revalidate();
 					categoryPane.repaint();
 				}
 			});
 			categories.setFont(new Font("SansSerif", Font.PLAIN, 10));
-      categories.addActionListener(new ActionListener() {
+			categories.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 				}
 			});
@@ -293,22 +275,22 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 			centerPanel.add(settingsPanel);
 
 		}
-		
+
 		JPanel buttonsPanelRight = new JPanel(new GridLayout(2,2));
 		{
 			JButton export = new JButton("Export CSV");
 			export.setFont(new Font("SansSerif", Font.PLAIN, 10));
-      export.addActionListener(new ActionListener() {
+			export.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					ExportCSVTask task = new ExportCSVTask(manager, currentCategory.getMatrix());
 					manager.executeTasks(new TaskIterator(task));
 				}
 			});
-			
+
 			cellPlotButton = new JButton("View Cell Plot");
 			cellPlotButton.setFont(new Font("SansSerif", Font.PLAIN, 10));
 			cellPlotButton.setEnabled(false);
-      cellPlotButton.addActionListener(new ActionListener() {
+			cellPlotButton.addActionListener(new ActionListener() {
 				public void actionPerformed(ActionEvent e) {
 					showPlot();
 				}
@@ -338,18 +320,15 @@ public class CategoriesTab extends JPanel implements TaskObserver {
 
 	private JTable getCategoryTable(final Category category) {
 		if (categoryTables.containsKey(category))
-		 	return categoryTables.get(category);
+			return categoryTables.get(category);
 
 		SortableTableModel tableModel = (SortableTableModel)category.getTableModel();
-		// if (tableModel == null)
-		// 	tableModel = new DefaultCategoryTableModel(category);
 
 		JTable categoryTable = new SimpleTable(manager, tableModel);
 		categoryTable.getSelectionModel().addListSelectionListener(new ListSelectionListener() {
 			public void valueChanged(ListSelectionEvent event) {
 				int row = categoryTable.getSelectedRow();
 				if (row >= 0) {
-					// System.out.println("Setting selected row for "+category+" to "+row);
 					category.setSelectedRow(categoryTable.convertRowIndexToModel(row));
 				}
 			}

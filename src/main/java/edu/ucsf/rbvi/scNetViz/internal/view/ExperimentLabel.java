@@ -3,12 +3,14 @@ package edu.ucsf.rbvi.scNetViz.internal.view;
 import java.awt.Color;
 import java.awt.Dimension;
 import javax.swing.JTextPane;
-import javax.swing.SwingConstants;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.api.Source;
 
+/**
+ * Small HTML label that describes an experiment.
+ */
 public class ExperimentLabel extends JTextPane {
 	int width;
 
@@ -23,7 +25,6 @@ public class ExperimentLabel extends JTextPane {
 		setEditable(false);
 		setBackground(background);
 		setBorder(null);
-		// putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
 		setMaximumSize(new Dimension(250,75));
 
 		setText(createLabelText(experiment.getSource(), experiment.getMetadata(),background, width));

@@ -7,17 +7,12 @@ import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
-import java.util.List;
-
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
-import javax.swing.event.ListSelectionEvent;
-import javax.swing.event.ListSelectionListener;
 import javax.swing.event.TableModelEvent;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumnModel;
-import javax.swing.table.TableModel;
 
 import org.cytoscape.util.swing.OpenBrowser;
 
@@ -26,6 +21,11 @@ import edu.ucsf.rbvi.scNetViz.internal.api.MyDouble;
 import edu.ucsf.rbvi.scNetViz.internal.api.PValueDouble;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * A JTable for {@link SortableTableModel}s, with renderers for the marker
+ * types ({@link MyDouble}, {@link PercentDouble}, {@link PValueDouble}) and
+ * NaN-aware sorting.
+ */
 public class SimpleTable extends JTable {
 	final ScNVManager manager;
 	final SortableTableModel tableModel;
@@ -38,7 +38,7 @@ public class SimpleTable extends JTable {
 	public SimpleTable (final ScNVManager manager, final SortableTableModel tableModel) {
 		this(manager, tableModel, false, null);
 	}
-	public SimpleTable (final ScNVManager manager, final SortableTableModel tableModel, 
+	public SimpleTable (final ScNVManager manager, final SortableTableModel tableModel,
 	                    final boolean sortable, final String link) {
 		super(tableModel);
 		this.manager = manager;
@@ -49,7 +49,6 @@ public class SimpleTable extends JTable {
 
 		this.setAutoCreateRowSorter(true);
 		this.setAutoCreateColumnsFromModel(true);
-		// this.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 		this.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 		int nColumns = tableModel.getColumnCount();
 		TableColumnModel columnModel = getColumnModel();
@@ -90,16 +89,6 @@ public class SimpleTable extends JTable {
 
 		this.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		ListSelectionModel selectionModel = getSelectionModel();
-
-		/*
-		selectionModel.addListSelectionListener(new ListSelectionListener() {
-			public void valueChanged(ListSelectionEvent e) {
-				int row = thisComponent.getSelectedRow();
-				if (row >= 0)
-					tableModel.setSelectedRow(thisComponent.convertRowIndexToModel(row));
-			}
-		});
-		*/
 
 		doLayout();
 	}

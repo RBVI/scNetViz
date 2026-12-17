@@ -1,23 +1,21 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ObservableTask;
-import org.cytoscape.work.ProvidesTitle;
 import org.cytoscape.work.TaskMonitor;
-import org.cytoscape.work.Tunable;
 import org.cytoscape.work.json.JSONResult;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
-import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
-public class ListExperimentsTask extends AbstractTask implements ObservableTask { 
+/**
+ * Returns the loaded experiments, as a list or as JSON ("scnetviz list experiments").
+ */
+public class ListExperimentsTask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 
 	public ListExperimentsTask(final ScNVManager manager) {

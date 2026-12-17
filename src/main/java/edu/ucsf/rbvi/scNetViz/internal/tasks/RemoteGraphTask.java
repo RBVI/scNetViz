@@ -1,11 +1,8 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.io.File;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
 
-import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ContainsTunables;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.ProvidesTitle;
@@ -14,13 +11,13 @@ import org.cytoscape.work.Tunable;
 import org.cytoscape.work.util.ListSingleSelection;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.utils.HTTPUtils;
 
-
+/**
+ * Computes a graph layout embedding of the cells on the scNetViz web service
+ * ("scnetviz calculate draw_graph").
+ */
 // TODO: Consider random subsampling?
 // TODO: Expose filter criteria
 public class RemoteGraphTask extends AbstractEmbeddingTask implements ObservableTask {
@@ -34,7 +31,7 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 	@Tunable (description="Experiment to show")
 	public ListSingleSelection<String> accession = null;
 
-	@Tunable (description="Graph layout algorithm", 
+	@Tunable (description="Graph layout algorithm",
 	          longDescription="‘fa’ (ForceAtlas2) or any valid igraph layout. Of particular interest are "+
 	                          "‘fr’ (Fruchterman Reingold), ‘kk’ (Kamadi Kawai’, slower than ‘fr’), ‘lgl’ "+
 	                          "(Large Graph, very fast), ‘drl’ (Distributed Recursive Layout, pretty fast) and "+
@@ -53,7 +50,6 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 
 	public RemoteGraphTask(final ScNVManager manager, final String acc) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		accession.setSelectedValue(acc);
 		advancedParameters = new AdvancedRemoteParameters();
@@ -61,7 +57,6 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 
 	public RemoteGraphTask(final ScNVManager manager) {
 		super(manager);
-		List<String> accessions = new ArrayList<String>(manager.getExperimentAccessions());
 		accession = new ListSingleSelection<>(new ArrayList<String>(manager.getExperimentAccessions()));
 		advancedParameters = new AdvancedRemoteParameters();
 	}
@@ -70,7 +65,7 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 
 	@ProvidesTitle
 	public String getName() { return NAME; }
-	
+
 	public void run(TaskMonitor monitor) {
 		monitor.setTitle(NAME);
 		monitor.setStatusMessage("Running " + NAME + " on server");
@@ -79,20 +74,11 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 		// Get the experiment
 		Experiment exp = manager.getExperiment(accession.getSelectedValue());
 
-    /*
-		// Get the MatrixMarket matrix
-		Matrix mtx = exp.getMatrix();
-		if (!(mtx instanceof MatrixMarket)) {
-			monitor.showMessage(TaskMonitor.Level.ERROR,"Matrix must be of type MatrixMarket");
+		if (!HTTPUtils.uploadMatrix(exp, monitor)) {
+			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Graph failed: unable to send matrix to server");
 			return;
 		}
-		MatrixMarket mmtx = (MatrixMarket)mtx;
-
-		if (!mmtx.hasCache()) {
-			createCache(mmtx, exp);
-		}
-		File expFile = mmtx.getMatrixCache();
-    */
+		monitor.setStatusMessage("Running " + NAME + " on server");
 
 		// Split off the explanatory text
 		String type = layout.getSelectedValue().split(" ")[0];
@@ -102,7 +88,6 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 
 		// Do the query
 		try {
-			// List<String> lines = HTTPUtils.postFile(url, expFile, monitor);
 			List<String> lines = HTTPUtils.fetchResult(url, monitor);
 			if (lines == null) {
 				monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Graph failed: unable to read return");
@@ -110,7 +95,7 @@ public class RemoteGraphTask extends AbstractEmbeddingTask implements Observable
 			}
 			embedding = createEmbedding(lines);
 			scale(embedding); // Scale everything between 0 and 1 so that it appears unitless
-      updateCellPlot(exp, "Graph");
+			updateCellPlot(exp, "Graph");
 		} catch (Exception e) {
 			monitor.showMessage(TaskMonitor.Level.ERROR, "ERROR: Graph failed"+e.toString());
 			return;

@@ -1,7 +1,6 @@
 package edu.ucsf.rbvi.scNetViz.internal.api;
 
 import java.io.File;
-import java.io.InputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,39 +8,29 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 
-import javax.swing.table.AbstractTableModel;
-import javax.swing.table.TableModel;
-
-import org.apache.log4j.Logger;
-// import org.apache.commons.math3.stat.inference.MannWhitneyUTest;
-// import org.apache.commons.math3.stat.ranking.NaNStrategy;
-// import org.apache.commons.math3.stat.ranking.TiesStrategy;
-import org.hipparchus.stat.inference.MannWhitneyUTest;
-import org.hipparchus.stat.ranking.NaNStrategy;
-import org.hipparchus.stat.ranking.TiesStrategy;
-
-import org.cytoscape.application.CyUserLog;
-import org.cytoscape.work.TaskMonitor;
-
+import edu.ucsf.rbvi.scNetViz.internal.algorithms.diffexp.RankSumTest;
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.IntegerMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.StringMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.model.MatrixMarket;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.SimpleMatrix;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
-import edu.ucsf.rbvi.scNetViz.internal.utils.LogUtils;
-import edu.ucsf.rbvi.scNetViz.internal.view.SortableTableModel;
 
+/**
+ * Base implementation of {@link Category} that holds the statistics needed for
+ * differential expression.
+ * <p>
+ * For a given category row, {@link #getMeans} groups the experiment's cells by
+ * category value and computes, for every (non-control) gene, the mean expression,
+ * the number of cells in which the gene was detected, and the mean of the
+ * detected values.  These results are cached until a different category row is
+ * requested.  {@link #getDr} and the {@code getLogGER} methods build on those
+ * cached values.  The work goes directly through the detected values in the
+ * matrix, and is spread over the available processors.
+ */
 public abstract class AbstractCategory extends SimpleMatrix implements Category {
 	final protected Experiment experiment;
 
@@ -60,6 +49,13 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 	protected BitSet excludeRows = null;
 	protected int geneRows = 0;
 
+	/**
+	 * @param scManager the scNetViz manager
+	 * @param exp the experiment this category describes
+	 * @param name the name of the category
+	 * @param nRows the number of category rows
+	 * @param nCols the number of columns (cells)
+	 */
 	public AbstractCategory(final ScNVManager scManager, final Experiment exp,
 	                        final String name, int nRows, int nCols) {
 		super(scManager);
@@ -76,10 +72,10 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 	public int getSelectedRow() { return selectedRow; }
 
 	@Override
-	public void setSelectedRow(int selectedRow) { 
+	public void setSelectedRow(int selectedRow) {
 		if (lastCategory != selectedRow)
 			lastCategory = -1;
-		this.selectedRow = selectedRow; 
+		this.selectedRow = selectedRow;
 	}
 
 	@Override
@@ -107,41 +103,23 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 
 		drMap = null;
 
-		Matrix mtx = experiment.getMatrix();
-		DoubleMatrix dMat = null;
-		IntegerMatrix iMat = null;
-		if (mtx instanceof DoubleMatrix) {
-			dMat = (DoubleMatrix)mtx;
-		} else if (mtx instanceof IntegerMatrix) {
-			iMat = (IntegerMatrix)mtx;
-		}
+		// Skip over the unused categories -- they probably didn't pass QC
+		List<Object> keys = new ArrayList<>(catMap.keySet());
+		keys.removeIf(key -> UNUSED_CAT.equals(String.valueOf(key)));
 
-		int [] totalCount = new int[geneRows];
-		Arrays.fill(totalCount, 0);
+		double[][] sums = new double[keys.size()][geneRows];
+		int[][] counts = new int[keys.size()][geneRows];
+		double[][] mtdcs = new double[keys.size()][geneRows];
+		IntStream.range(0, keys.size()).parallel().forEach(i ->
+			calculateMeans(catMap.get(keys.get(i)), sums[i], counts[i], mtdcs[i]));
 
-		ExecutorService threadPool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors()-1);
-		List<Callable<Map<Object,Map<String, Object>>>> processes = new ArrayList<>();
-		for (Object key: catMap.keySet()) {
-			// Skip over the unused categories -- they probably didn't pass QC
-			if (key.toString().equals(Category.UNUSED_CAT))
-				continue;
-
-			// processes.add(new GetLogGER(category, cat, dDRthreshold, log2FCCutoff));
-			processes.add(new GetMeans(key, dMat, iMat, mtx.getNRows(), totalCount));
-		}
-
-		try {
-			List<Future<Map<Object, Map<String, Object>>>> futures = threadPool.invokeAll(processes);
-			for (Future<Map<Object, Map<String, Object>>> future: futures) {
-				Map<Object, Map<String, Object>> meansMap = future.get();
-				for (Object key: meansMap.keySet()) {
-					means.put(key, (double[])meansMap.get(key).get("mean"));
-					countMap.put(key, (int[])meansMap.get(key).get("count"));
-					mtdcMap.put(key, (double[])meansMap.get(key).get("mtdc"));
-				}
-			}
-		} catch (Exception e) {
-			e.printStackTrace();
+		int[] totalCount = new int[geneRows];
+		for (int i = 0; i < keys.size(); i++) {
+			means.put(keys.get(i), sums[i]);
+			countMap.put(keys.get(i), counts[i]);
+			mtdcMap.put(keys.get(i), mtdcs[i]);
+			for (int gene = 0; gene < geneRows; gene++)
+				totalCount[gene] += counts[i][gene];
 		}
 
 		countMap.put("Total", totalCount); // Remember the total counts for each gene
@@ -149,49 +127,44 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 		return means;
 	}
 
-	public Map<String, Object> calculateMeans(Object key, DoubleMatrix dMat, IntegerMatrix iMat, 
-	                                          int rowCount, int[] totalCount) {
-		List<Integer> arrays = catMap.get(key);
-		double[] catMean = new double[geneRows];
-		int[] catCount = new int[geneRows];
-		double[] catMTDC = new double[geneRows];
+	/**
+	 * Calculate the per-gene statistics for the cells that have one category value.
+	 * Control rows (spike-ins) are skipped.
+	 *
+	 * @param columns the cells
+	 * @param mean filled in with the mean of all of the cells
+	 * @param count filled in with the number of cells where the gene was detected
+	 * @param mtdc filled in with the mean of the cells where the gene was detected
+	 */
+	private void calculateMeans(List<Integer> columns, double[] mean, int[] count, double[] mtdc) {
+		MatrixMarket mtx = (MatrixMarket)experiment.getMatrix();
+		int[] columnStarts = mtx.getColumnStarts();
+		int[] rowIndices = mtx.getRowIndices();
+		double[] values = mtx.getValues();
+		int[] geneIndices = getGeneIndices();
 
-		int rowNumber = 0;
-		for (int row = 0; row < rowCount; row++) {
-			if (excludeRows.get(row))
-				continue;
-
-			double mean = 0.0;
-			int foundCount = 0;
-			for (Integer col: arrays) {
-				double v = 0.0;
-				if (dMat != null) {
-					v = dMat.getDoubleValue(row, col);
-				} else if (iMat != null) {
-					v = (double)iMat.getIntegerValue(row, col);
-				}
-				// if (row == 0) System.out.println("key: "+key+" v["+row+"]["+(col)+"] = "+v);
-				if (!Double.isNaN(v)) {
-					mean += v;
-					foundCount++;
-				}
+		for (int col: columns) {
+			for (int i = columnStarts[col]; i < columnStarts[col+1]; i++) {
+				int gene = geneIndices[rowIndices[i]];
+				if (gene < 0 || !RankSumTest.isDetected(values[i])) continue;
+				mean[gene] += values[i];
+				count[gene]++;
 			}
-			catMean[rowNumber] = mean/(double)arrays.size();
-			catCount[rowNumber] = foundCount;
-			synchronized (totalCount) {
-				totalCount[rowNumber] += foundCount;
-			}
-			catMTDC[rowNumber] = mean/(double)foundCount;
-			rowNumber++;
 		}
-
-		Map<String, Object> returnMap = new HashMap<>();
-		returnMap.put("mean", catMean);
-		returnMap.put("count", catCount);
-		returnMap.put("mtdc", catMTDC);
-		return returnMap;
+		for (int gene = 0; gene < mean.length; gene++) {
+			mtdc[gene] = mean[gene]/count[gene];
+			mean[gene] /= columns.size();
+		}
 	}
-	
+
+	/** @return the index among the genes for each row of the experiment matrix, or -1 for the controls */
+	private int[] getGeneIndices() {
+		int[] indices = new int[experiment.getMatrix().getNRows()];
+		int gene = 0;
+		for (int row = 0; row < indices.length; row++)
+			indices[row] = excludeRows.get(row) ? -1 : gene++;
+		return indices;
+	}
 
 	@Override
 	public Map<Object, int[]> getCounts(int category) {
@@ -220,13 +193,17 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 		return drMap;
 	}
 
+	/**
+	 * Calculate the detection rate of each gene for one category value and store it in the dr map.
+	 *
+	 * @param cat the category value
+	 * @param totalAssays the total number of cells in the experiment
+	 */
 	public void calculateDr(Object cat, int totalAssays) {
-		// System.out.println("Cat: "+cat);
 		double dr[] = new double[geneRows];
 		for (int row = 0; row < geneRows; row++) {
 			double pct1 = (double)countMap.get(cat)[row]/(double)sizes.get(cat);
 			double pct2 = (double)(countMap.get("Total")[row]-countMap.get(cat)[row])/(double)(totalAssays-sizes.get(cat));
-			// dr[row] = Math.abs(pct1-pct2);
 			dr[row] = Math.max(pct1,pct2);
 		}
 		drMap.put(cat, dr);
@@ -252,101 +229,94 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 
 	@Override
 	public Map<Object, Map<String,double[]>> getLogGER(int category, double dDRthreshold, double log2FCCutoff) {
-		if (means == null || category != lastCategory)
-			getMeans(category);
-
-		Map<Object, Map<String,double[]>> logGER = new HashMap<>();
-		ExecutorService threadPool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors()-1);
-		List<Callable <Map <Object, Map <String, double[]>>>> processes = new ArrayList<>();
-		for (Object cat: means.keySet()) {
-			processes.add(new GetLogGER(category, cat, dDRthreshold, log2FCCutoff));
-		}
-
-		try {
-			List<Future<Map<Object, Map<String, double[]>>>> futures = threadPool.invokeAll(processes);
-			for (Future<Map<Object, Map<String, double[]>>> future: futures) {
-				Map<Object, Map<String, double[]>> ger = future.get();
-				for (Object key: ger.keySet())
-					logGER.put(key, ger.get(key));
-			}
-		} catch (Exception e) {}
-
-		return logGER;
-
+		return calculateLogGER(category, null, dDRthreshold, log2FCCutoff);
 	}
 
 	@Override
 	public Map<String, double[]> getLogGER(int category, Object category1, double dDRthreshold, double log2FCCutoff) {
-		if (means == null || category != lastCategory)
-			getMeans(category);
+		return calculateLogGER(category, category1, dDRthreshold, log2FCCutoff).get(category1);
+	}
 
-		// System.out.println("means keys = "+means.keySet());
+	/**
+	 * Compare category values with all of the others.
+	 *
+	 * @param category1 the category value to compare, or null for each of them
+	 */
+	private Map<Object, Map<String,double[]>> calculateLogGER(int category, Object category1,
+	                                                          double dDRthreshold, double log2FCCutoff) {
+		// This also calculates the means, if necessary
+		Map<Object, double[]> drs = getDr(category);
+		List<Object> keys = new ArrayList<>(means.keySet());
+		if (keys.size() < 2)
+			throw new IllegalArgumentException("There must be at least two groups of cells to compare");
 
-		updateMatrixInfo();
-
-		double[] logFC = new double[geneRows];
-		double[] catMean = means.get(category1);
-		double[] otherMean = new double[geneRows];
-		double[] pValue = new double[geneRows];
-		int[] thisCount = countMap.get(category1);
-		int cat1Size = sizes.get(category1);
-		int otherSize = 0;
-
-		List<Integer> cat1Columns = catMap.get(category1);
-		List<Integer> otherCatColumns = new ArrayList<>();
-
-		MannWhitneyUTest mwTest = new MannWhitneyUTest(NaNStrategy.MINIMAL, TiesStrategy.AVERAGE);
-
-		for (Object cat2: means.keySet()) {
-			if (category1.equals(cat2))
-				continue;
-
-			otherCatColumns.addAll(catMap.get(cat2));
-
-			int thisSize = sizes.get(cat2);
-			double[] thisMean = means.get(cat2);
-			int[] cat2Counts = countMap.get(cat2);
-			otherSize += thisSize;
-
-			// Calculate the mean of all other values
-			for (int row = 0; row < geneRows; row++) {
-				otherMean[row] += thisMean[row]*thisSize;
-			}
+		MatrixMarket mtx = (MatrixMarket)experiment.getMatrix();
+		int[] groups = new int[mtx.getNCols()];
+		Arrays.fill(groups, -1);
+		int cells = 0;
+		for (int group = 0; group < keys.size(); group++) {
+			for (int col: catMap.get(keys.get(group)))
+				groups[col] = group;
+			cells += sizes.get(keys.get(group));
 		}
+		int totalCells = cells;
 
-		// Now calculate our actual dr
+		// Calculate the fold changes, and find the genes to test
+		int[] geneIndices = getGeneIndices();
+		double[][] logFC = new double[keys.size()][];
+		boolean[][] tested = new boolean[keys.size()][];
+		IntStream.range(0, keys.size()).parallel().forEach(group -> {
+			Object key = keys.get(group);
+			if (category1 != null && !category1.equals(key)) return;
 
-		// System.out.println("cat1Columns.length = "+cat1Columns.size()+", otherCatColumns.length = "+otherCatColumns.size()+
-		//                    " Matrix columns = "+experiment.getMatrix().getNCols());
-
-		double log2 = Math.log(2.0);
-
-		// Calculate the log2 fold change
-		double[] dr = drMap.get(category1);
-		for (int row = 0; row < geneRows; row++) {
-			if (dr[row] < dDRthreshold) {
-				logFC[row] = Double.NaN;
-				pValue[row] = Double.NaN;
-				continue;
+			// Get the mean of all of the other cells
+			double[] otherMean = new double[geneRows];
+			for (Object other: keys) {
+				if (other.equals(key)) continue;
+				double[] thisMean = means.get(other);
+				int thisSize = sizes.get(other);
+				for (int gene = 0; gene < geneRows; gene++)
+					otherMean[gene] += thisMean[gene]*thisSize;
 			}
 
-			logFC[row] = calcLogFC(catMean[row], cat1Size, otherMean[row]/otherSize, otherSize)/log2;
+			int size = sizes.get(key);
+			int otherSize = totalCells-size;
+			double[] mean = means.get(key);
+			double[] dr = drs.get(key);
+			double log2 = Math.log(2.0);
+			logFC[group] = new double[geneRows];
+			tested[group] = new boolean[geneIndices.length];
+			for (int row = 0; row < geneIndices.length; row++) {
+				int gene = geneIndices[row];
+				if (gene < 0) continue;
+				if (dr[gene] < dDRthreshold) {
+					logFC[group][gene] = Double.NaN;
+					continue;
+				}
+				logFC[group][gene] = calcLogFC(mean[gene], size, otherMean[gene]/otherSize, otherSize)/log2;
+				tested[group][row] = Math.abs(logFC[group][gene]) > log2FCCutoff;
+			}
+		});
 
-			// Calculate the MannWhitneyUTest
-			if (Math.abs(logFC[row]) > log2FCCutoff)
-				pValue[row] = mannWhitney(mwTest, row, cat1Columns, otherCatColumns);
-			else
-				pValue[row] = Double.NaN;
+		double[][] rowPValues = new RankSumTest(mtx.getColumnStarts(), mtx.getRowIndices(), mtx.getValues(),
+		                                        groups, keys.size()).test(tested, geneIndices.length);
+
+		Map<Object, Map<String,double[]>> logGER = new HashMap<>();
+		for (int group = 0; group < keys.size(); group++) {
+			if (logFC[group] == null) continue;
+			double[] pValue = new double[geneRows];
+			for (int row = 0; row < geneIndices.length; row++)
+				if (geneIndices[row] >= 0) pValue[geneIndices[row]] = rowPValues[group][row];
+			Map<String, double[]> returnMap = new HashMap<>();
+			returnMap.put("logFC", logFC[group]);
+			returnMap.put("pValue", pValue);
+			logGER.put(keys.get(group), returnMap);
 		}
-		Map<String, double[]> returnMap = new HashMap<>();
-		// System.out.println("logFC = ("+category1+") = "+logFC);
-		returnMap.put("logFC", logFC);
-		returnMap.put("pValue", pValue);
-		return returnMap;
+		return logGER;
 	}
 
 	@Override
-	public double[] getLogGER(int category, Object category1, Object category2, 
+	public double[] getLogGER(int category, Object category1, Object category2,
 	                          double dDRthreshold, double log2FCCutoff) {
 		if (means == null || category != lastCategory)
 			getMeans(category);
@@ -375,10 +345,20 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 		return logFC;
 	}
 
+	/**
+	 * Write this category as a tab-delimited file.
+	 *
+	 * @param file the file to write
+	 * @throws IOException if the file can't be written
+	 */
 	public void saveFile(File file) throws IOException {
 		CSVWriter.writeCSV(file, this, "\t");
 	}
 
+	/**
+	 * Natural log of the ratio of two means.  If either mean is zero it is replaced
+	 * by one over the size of its group, so the ratio stays finite.
+	 */
 	double calcLogFC(double mean1, int size1, double mean2, int size2) {
 		if (mean1 != 0.0 && mean2 != 0.0)
 			return Math.log(mean1/mean2);
@@ -390,43 +370,45 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 	}
 
 	/**
+	 * Build the map of category value to cell indices (and the sizes map) for a category row.
 	 * Note this returns an array of indices in the *experiment* matrix,
 	 * not in the category matrix.  This makes it much easier later on
-	 * to use this.
+	 * to use this.  Cells in the experiment that do not appear in the category
+	 * are collected under {@link Category#UNUSED_CAT}.
+	 *
+	 * @param row the category row
+	 * @return the number of unique category values
 	 */
 	protected int getUniqValues(int row) {
 		// We'll use the column names to map to the experiment matrix
 		Matrix mtx = experiment.getMatrix();
 		HashMap<String, Integer> colLabelMap = new HashMap<>();
 		List<String[]> colLabels = mtx.getColLabels();
-		// System.out.println("nCols = "+nCols+", colLabels.size() = "+colLabels.size());
-		int colIndex = 0;
-		for (String[] str: colLabels) {
-      // System.out.println("Column["+colIndex+"] = "+str[0]);
-			colLabelMap.put(str[0], colIndex);  // Note that we're basing the uniqueness off of the first value
-			colIndex++;
+		int tpmHeaderCols = 1;
+		for (int colIndex = tpmHeaderCols; colIndex < colLabels.size(); colIndex++) {
+			// Note that we're basing the uniqueness off of the first value
+			colLabelMap.put(colLabels.get(colIndex)[0], colIndex);
 		}
 
 		catMap = new HashMap<>();
 		sizes = new HashMap<>();
 
-		int tpmHeaderCols = 1;
-
-		for (int col = hdrCols; col < nCols; col++) {
+		// Some categories include the header in nCols and others don't, so use the labels instead
+		List<String[]> categoryLabels = getColLabels();
+		for (int col = hdrCols; col < categoryLabels.size(); col++) {
+			if (categoryLabels.get(col) == null) continue;
 			// Get the corresponding mtx column first
 			int mtxCol = mapColumn(col, tpmHeaderCols, colLabelMap);
 			if (mtxCol < 0) continue;
 			Object v = getValue(row, col-hdrCols);
-			// System.out.println("v for "+getColumnLabel(col)+"("+mtxCol+":"+col+") = "+v);
 			if (v != null && v.toString().length() == 0) {
 				v = "Unspecified";
 			}
-      // System.out.println("v["+row+"]["+(col-hdrCols)+"] = "+v.toString());
 			if (!catMap.containsKey(v)) {
 				catMap.put(v, new ArrayList<>());
 				sizes.put(v, 0);
 			}
-			catMap.get(v).add(mtxCol-1);
+			catMap.get(v).add(mtxCol-tpmHeaderCols);
 			sizes.put(v, sizes.get(v)+1);
 		}
 
@@ -435,72 +417,30 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 			catMap.put(UNUSED_CAT, new ArrayList<>());
 			sizes.put(UNUSED_CAT, 0);
 			for (String key: colLabelMap.keySet()) {
-				// System.out.println("Adding "+key+" to catMap");
-				catMap.get(UNUSED_CAT).add(colLabelMap.get(key));
+				catMap.get(UNUSED_CAT).add(colLabelMap.get(key)-tpmHeaderCols);
 				sizes.put(UNUSED_CAT, sizes.get(UNUSED_CAT)+1);
 			}
 		}
 
-		/*
-		System.out.println("catMap: ");
-		for (Object cat: catMap.keySet()) {
-			System.out.println(cat+": "+catMap.get(cat));
-		}
-		*/
 		return catMap.keySet().size();
 	}
 
+	/**
+	 * Find the experiment matrix column for a category column, matching on the
+	 * column label.  Each matched label is removed from {@code colLabelMap} so that
+	 * what is left over are the unused cells.
+	 *
+	 * @return the experiment column, or -1 if the label isn't in the experiment
+	 */
 	private int mapColumn(int col, int tpmHeaders, Map<String, Integer> colLabelMap) {
-    String lbl = getColumnLabel(col);
+		String lbl = getColumnLabel(col);
 		if (colLabelMap.get(lbl) == null) {
 			System.out.println("Can't find column label: "+lbl);
 			return -1;
 		}
-    int mtxCol =  colLabelMap.get(lbl);
+		int mtxCol =  colLabelMap.get(lbl);
 		colLabelMap.remove(lbl);
 		return mtxCol;
-	}
-
-	protected double mannWhitney(MannWhitneyUTest test, int row, List<Integer> category1, 
-	                             List<Integer> category2) {
-		int assays = experiment.getMatrix().getNCols();
-
-		double[] x = new double[category1.size()];
-		double[] y = new double[category2.size()];
-
-		Matrix mtx = experiment.getMatrix();
-		DoubleMatrix dMat = null;
-		IntegerMatrix iMat = null;
-		if (mtx instanceof DoubleMatrix) {
-			dMat = (DoubleMatrix)mtx;
-		} else if (mtx instanceof IntegerMatrix) {
-			iMat = (IntegerMatrix)mtx;
-		}
-
-		int index = 0;
-		for (Integer col: category1) {
-			double v = 0.0;
-			if (dMat != null) {
-				v = dMat.getDoubleValue(row, col);
-			} else if (iMat != null) {
-				v = (double)iMat.getIntegerValue(row, col);
-			}
-			x[index++] = v;
-		}
-
-		index = 0;
-		for (Integer col: category2) {
-			double v = 0.0;
-			if (dMat != null) {
-				v = dMat.getDoubleValue(row, col);
-			} else if (iMat != null) {
-				v = (double)iMat.getIntegerValue(row, col);
-			}
-			y[index++] = v;
-		}
-
-		double pValue = test.mannWhitneyUTest(x, y);
-		return pValue;
 	}
 
 	protected int[][] getIntegerMatrix(boolean transpose) {
@@ -517,56 +457,12 @@ public abstract class AbstractCategory extends SimpleMatrix implements Category 
 			return new String[nRows][nCols];
 	}
 
+	/**
+	 * Refresh the set of control rows and the number of gene rows from the experiment matrix.
+	 */
 	protected void updateMatrixInfo() {
 		if (experiment.getMatrix() == null) return;
 		excludeRows = ((MatrixMarket)experiment.getMatrix()).findControls();
 		geneRows = experiment.getMatrix().getNRows() - excludeRows.cardinality();
 	}
-	
-	class GetMeans implements Callable <Map <Object, Map <String, Object>>> {
-		Object cat;
-		IntegerMatrix iMat;
-		DoubleMatrix dMat;
-		int rowCount;
-		int[] totalCount;
-
-		public GetMeans(Object cat, DoubleMatrix dMat, IntegerMatrix iMat, int rowCount, int[] totalCount) {
-			this.cat = cat;
-			this.dMat = dMat;
-			this.iMat = iMat;
-			this.rowCount = rowCount;
-			this.totalCount = totalCount;
-		}
-
-		public Map <Object, Map <String, Object>> call() {
-			Map<Object, Map<String, Object>> returnMap = new HashMap<>();;
-			returnMap.put(cat, calculateMeans(cat, dMat, iMat, rowCount, totalCount));
-			// System.out.println("Finished GetLogGER for "+cat+" "+category);
-			return returnMap;
-		}
-	}
-
-	class GetLogGER implements Callable <Map <Object, Map <String, double[]>>> {
-		int category;
-		Object cat;
-		double dDRthreshold;
-		double log2FCCutoff;
-		public GetLogGER(int category, Object cat, double dDRthreshold, double log2FCCutoff) {
-			this.category = category;
-			this.cat = cat;
-			this.dDRthreshold = dDRthreshold;
-			this.log2FCCutoff = log2FCCutoff;
-		}
-
-		public Map <Object, Map <String, double[]>> call() {
-			// System.out.println("Starting GetLogGER for "+cat+" "+category);
-			Map<Object, Map<String, double[]>> returnMap = new HashMap<>();;
-			try {
-			returnMap.put(cat, getLogGER(category, cat, dDRthreshold, log2FCCutoff));
-			// System.out.println("Finished GetLogGER for "+cat+" "+category);
-			} catch (Exception e) { e.printStackTrace(); }
-			return returnMap;
-		}
-	}
-
 }

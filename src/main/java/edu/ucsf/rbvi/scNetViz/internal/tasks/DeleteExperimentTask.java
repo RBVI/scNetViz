@@ -3,7 +3,6 @@ package edu.ucsf.rbvi.scNetViz.internal.tasks;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import javax.swing.SwingUtilities;
 
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ObservableTask;
@@ -13,11 +12,12 @@ import org.cytoscape.work.Tunable;
 import org.cytoscape.work.json.JSONResult;
 import org.cytoscape.work.util.ListSingleSelection;
 
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Removes an experiment ("scnetviz delete experiment").
+ */
 public class DeleteExperimentTask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 	String experiment = null;
@@ -58,4 +58,3 @@ public class DeleteExperimentTask extends AbstractTask implements ObservableTask
 		}
 	}
 }
-

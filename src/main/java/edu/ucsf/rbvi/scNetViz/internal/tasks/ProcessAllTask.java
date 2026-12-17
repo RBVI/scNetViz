@@ -18,11 +18,13 @@ import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 
-
+/**
+ * Task behind "scnetviz create all": calculates differential expression for the
+ * experiment's default category using the current settings and then creates the networks.
+ */
 public class ProcessAllTask extends AbstractTask implements TaskObserver {
 	final ScNVManager manager;
 	Experiment exp = null;
-	// int maxGenes = 100000;
 	int maxGenes = 50;
 
 	// Tunable to choose experiment?

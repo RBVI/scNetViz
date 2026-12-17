@@ -15,6 +15,10 @@ import org.cytoscape.work.TaskObserver;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * A combo box that acts as a menu: the first item is the title, and choosing
+ * any other item runs the Task associated with it and resets the box to the title.
+ */
 public class PullDownMenu extends JComboBox<String> {
 	Map<String, Task> menuItems;
 	final TaskObserver observer;
@@ -56,6 +60,9 @@ public class PullDownMenu extends JComboBox<String> {
 		});
 	}
 
+	/**
+	 * @param menuItems the new menu items and the task each one runs
+	 */
 	public void updateMenu(Map<String, Task> menuItems) {
 		this.menuItems = menuItems;
 		updating = true;

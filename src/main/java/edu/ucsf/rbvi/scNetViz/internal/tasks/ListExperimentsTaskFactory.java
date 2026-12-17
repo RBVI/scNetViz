@@ -5,6 +5,9 @@ import org.cytoscape.work.TaskIterator;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Creates {@link ListExperimentsTask}s.
+ */
 public class ListExperimentsTaskFactory extends AbstractTaskFactory {
 	final ScNVManager manager;
 
@@ -22,4 +25,3 @@ public class ListExperimentsTaskFactory extends AbstractTaskFactory {
 	}
 
 }
-

@@ -1,11 +1,13 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
-import java.awt.Component;
 import java.text.NumberFormat;
 
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 
+/**
+ * Renders fractions as percentages; NaN is shown as blank.
+ */
 public class PercentTableCellRenderer extends DefaultTableCellRenderer {
 	NumberFormat formatter;
 

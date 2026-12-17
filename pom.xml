@@ -42,9 +42,12 @@
 						<Export-Package>!${bundle.namespace}.*</Export-Package>
 						<Private-Package>${bundle.namespace}.*</Private-Package>
 						<Bundle-Activator>${bundle.namespace}.CyActivator</Bundle-Activator>
-						<Embed-Dependency>*;scope=!provided</Embed-Dependency>
+						<Embed-Dependency>*;scope=compile|runtime</Embed-Dependency>
 						<Embed-Transitive>true</Embed-Transitive>
 						<Import-Package>*;resolution:=optional</Import-Package>
+						<!-- Some libraries have a module-info class for Java 9, but they also work with Java 8 -->
+						<_noee>true</_noee>
+						<Require-Capability>osgi.ee;filter:="(&amp;(osgi.ee=JavaSE)(version=1.8))"</Require-Capability>
 						<Cytoscape-App-Dependencies>
 							stringApp;1.5,cyPlot;0.6.0,enhancedGraphics;1.5.0
 						</Cytoscape-App-Dependencies>
@@ -218,23 +221,17 @@
 			<scope>provided</scope>
 		</dependency>
 
+		<!-- Reads HDF5 files: 10x Genomics (.h5) and AnnData (.h5ad) -->
 		<dependency>
-			<groupId>org.ejml</groupId>
-			<artifactId>ejml-all</artifactId>
-			<version>0.34</version>
-			<optional>true</optional>
+			<groupId>io.jhdf</groupId>
+			<artifactId>jhdf</artifactId>
+			<version>0.9.4</version>
 		</dependency>
 		<dependency>
-      <groupId>org.ojalgo</groupId>
-      <artifactId>ojalgo</artifactId>
-      <version>45.0.0</version>
-      <optional>true</optional>
-    </dependency>
-		<dependency>
-			<groupId>gov.nist.math</groupId>
-			<artifactId>jama</artifactId>
-			<version>1.0.2</version>
-			<optional>true</optional>
+			<groupId>junit</groupId>
+			<artifactId>junit</artifactId>
+			<version>4.13.2</version>
+			<scope>test</scope>
 		</dependency>
 	</dependencies>
 </project>

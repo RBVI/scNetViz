@@ -5,6 +5,9 @@ import org.cytoscape.work.TaskIterator;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Creates {@link SettingsTask}s.
+ */
 public class SettingsTaskFactory extends AbstractTaskFactory {
 	final ScNVManager manager;
 
@@ -22,4 +25,3 @@ public class SettingsTaskFactory extends AbstractTaskFactory {
 	}
 
 }
-

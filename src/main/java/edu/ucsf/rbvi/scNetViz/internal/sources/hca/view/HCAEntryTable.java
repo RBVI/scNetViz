@@ -8,30 +8,23 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 import java.util.List;
-import java.util.Properties;
 
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 
-import org.cytoscape.application.swing.CySwingApplication;
-import org.cytoscape.application.swing.CytoPanel;
-import org.cytoscape.application.swing.CytoPanelComponent;
-import org.cytoscape.application.swing.CytoPanelName;
-import org.cytoscape.model.CyTable;
-
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCAExperiment;
-import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCAMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCASource;
 import edu.ucsf.rbvi.scNetViz.internal.view.HeaderRenderer;
 
+/**
+ * Table of Human Cell Atlas projects, used by {@link HCAEntryFrame}.
+ */
 public class HCAEntryTable extends JTable {
 	final ScNVManager scNVManager;
 	final HCASource hcaSource;
@@ -52,22 +45,11 @@ public class HCAEntryTable extends JTable {
 		this.setAutoCreateColumnsFromModel(true);
 		this.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 
-		// ((DefaultTableCellRenderer)this.getDefaultRenderer(String.class)).setFont(new Font("SansSerif", Font.BOLD, 10));
-
 		JTableHeader header = getTableHeader();
 		header.setDefaultRenderer(new HeaderRenderer(this));
 		header.setFont(new Font("SansSerif", Font.BOLD, 10));
 
 		setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-
-		/*
-		// Figure out the row heights
-		for (int i = 0; i < entries.size(); i++) {
-			List<?> factors = (List)entries.get(i).get(HCAMetadata.FACTORS);
-			int lines = factors.size();
-			this.setRowHeight(i, lines*16);
-		}
-		*/
 
 		// Set up selection listener
 		getSelectionModel().addListSelectionListener(new ListSelectionListener() {
@@ -90,8 +72,6 @@ public class HCAEntryTable extends JTable {
 					// Load the experiment
 					String acc = (String)table.getValueAt(row,0);
 					hcaSource.getEntryFrame().loadExperiment(acc);
-					// TaskIterator tasks = new TaskIterator(new LoadExperimentTask(acc));
-					// scNVManager.executeTasks(tasks);
 				}
 			}
 		});
@@ -121,6 +101,5 @@ public class HCAEntryTable extends JTable {
 	private String createToolTip(String tt) {
 		return "<html><body><div style=\"width:300px\">"+tt+"</div></body></html>";
 	}
-
 
 }

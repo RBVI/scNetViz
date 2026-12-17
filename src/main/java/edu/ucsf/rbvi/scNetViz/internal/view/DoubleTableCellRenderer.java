@@ -1,11 +1,13 @@
 package edu.ucsf.rbvi.scNetViz.internal.view;
 
-import java.awt.Component;
 import java.text.DecimalFormat;
 
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 
+/**
+ * Renders double values with three decimal places; NaN is shown as blank.
+ */
 public class DoubleTableCellRenderer extends DefaultTableCellRenderer {
 	DecimalFormat formatter;
 

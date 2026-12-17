@@ -6,41 +6,24 @@ import static org.cytoscape.work.ServiceProperties.COMMAND_EXAMPLE_JSON;
 import static org.cytoscape.work.ServiceProperties.COMMAND_LONG_DESCRIPTION;
 import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
 import static org.cytoscape.work.ServiceProperties.COMMAND_SUPPORTS_JSON;
-import static org.cytoscape.work.ServiceProperties.ID;
 import static org.cytoscape.work.ServiceProperties.IN_MENU_BAR;
 import static org.cytoscape.work.ServiceProperties.IN_TOOL_BAR;
 import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_BEFORE;
-import static org.cytoscape.work.ServiceProperties.LARGE_ICON_URL;
 import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
 import static org.cytoscape.work.ServiceProperties.TITLE;
-import static org.cytoscape.work.ServiceProperties.TOOL_BAR_GRAVITY;
-import static org.cytoscape.work.ServiceProperties.TOOLTIP;
 
 import java.util.Properties;
 
-import org.cytoscape.application.CyApplicationManager;
-import org.cytoscape.io.BasicCyFileFilter;
-import org.cytoscape.io.DataCategory;
-import org.cytoscape.io.read.InputStreamTaskFactory;
 import org.cytoscape.io.util.StreamUtil;
-import org.cytoscape.model.CyNetworkFactory;
-import org.cytoscape.model.CyNetworkManager;
-import org.cytoscape.model.subnetwork.CyRootNetworkManager;
-import org.cytoscape.view.model.CyNetworkViewManager;
 import org.cytoscape.work.TaskFactory;
 
 import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.service.util.AbstractCyActivator;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.osgi.framework.BundleContext;
-import org.osgi.framework.ServiceReference;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.Species;
-import edu.ucsf.rbvi.scNetViz.internal.sources.hca.HCASource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.CalculateDECommandTaskFactory;
@@ -64,13 +47,24 @@ import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowDiffPlotTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowResultsPanelTaskFactory;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.tSNETaskFactory;
+import edu.ucsf.rbvi.scNetViz.internal.tasks.UMAPTaskFactory;
 
+/**
+ * OSGi bundle activator for scNetViz.  Creates the {@link ScNVManager},
+ * registers the data sources, and registers every menu item and
+ * "scnetviz" command as a Cytoscape TaskFactory service.
+ */
 public class CyActivator extends AbstractCyActivator {
 
 	public CyActivator() {
 		super();
 	}
 
+	/**
+	 * Called by OSGi when the bundle starts.
+	 *
+	 * @param bc the bundle context
+	 */
 	public void start(BundleContext bc) {
 		final StreamUtil streamUtil = getService(bc, StreamUtil.class);
 		final CyServiceRegistrar serviceRegistrar = getService(bc, CyServiceRegistrar.class);
@@ -105,6 +99,8 @@ public class CyActivator extends AbstractCyActivator {
 
 		// Register our sources
 		scNVManager.addSource(new GXASource(scNVManager));
+		// The Human Cell Atlas source (sources/hca) is currently disabled; uncomment
+		// this line (and import HCASource) to re-enable it.
 		// scNVManager.addSource(new HCASource(scNVManager));
 		scNVManager.addSource(new FileSource(scNVManager));
 
@@ -125,7 +121,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(louvainTF, TaskFactory.class, props);
 		}
-		
+
 		{
 			TaskFactory leidenTF = new RemoteLeidenTaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -143,7 +139,6 @@ public class CyActivator extends AbstractCyActivator {
 			scNVManager.registerService(leidenTF, TaskFactory.class, props);
 		}
 
-		
 		{
 			tSNETaskFactory calcTSNE = new tSNETaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -160,7 +155,24 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(calcTSNE, TaskFactory.class, props);
 		}
-		
+
+		{
+			UMAPTaskFactory calcUMAP = new UMAPTaskFactory(scNVManager);
+			Properties props = new Properties();
+			props.setProperty(TITLE, "UMAP (local)");
+			props.setProperty(PREFERRED_MENU, "Apps.scNetViz.New cell plot[200.1]");
+			props.setProperty(MENU_GRAVITY, "205.0");
+			props.setProperty(IN_TOOL_BAR, "FALSE");
+			props.setProperty(IN_MENU_BAR, "TRUE");
+			props.setProperty(COMMAND_NAMESPACE, "scnetviz");
+			props.setProperty(COMMAND, "calculate local UMAP");
+			props.setProperty(COMMAND_DESCRIPTION, "Calculate the UMAP embedding (local)");
+			props.setProperty(COMMAND_LONG_DESCRIPTION, "");
+			props.setProperty(COMMAND_SUPPORTS_JSON, "true");
+			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
+			scNVManager.registerService(calcUMAP, TaskFactory.class, props);
+		}
+
 		{
 			RemoteUMAPTaskFactory calcUMAP = new RemoteUMAPTaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -177,7 +189,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(calcUMAP, TaskFactory.class, props);
 		}
-		
+
 		{
 			RemoteGraphTaskFactory calcGraph = new RemoteGraphTaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -194,7 +206,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(calcGraph, TaskFactory.class, props);
 		}
-		
+
 		{
 			RemoteTSNETaskFactory calcTSNE = new RemoteTSNETaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -211,7 +223,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(calcTSNE, TaskFactory.class, props);
 		}
-		
+
 		{
 			ShowExperimentTableTaskFactory show = new ShowExperimentTableTaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -230,7 +242,7 @@ public class CyActivator extends AbstractCyActivator {
 			scNVManager.registerService(show, TaskFactory.class, props);
 		}
 
-    {
+		{
 			ShowCellPlotTaskFactory show = new ShowCellPlotTaskFactory(scNVManager);
 			Properties props = new Properties();
 			props.setProperty(COMMAND_NAMESPACE, "scnetviz");
@@ -241,7 +253,7 @@ public class CyActivator extends AbstractCyActivator {
 			scNVManager.registerService(show, TaskFactory.class, props);
 		}
 
-    {
+		{
 			ShowDiffPlotTaskFactory show = new ShowDiffPlotTaskFactory(scNVManager);
 			Properties props = new Properties();
 			props.setProperty(COMMAND_NAMESPACE, "scnetviz");
@@ -353,7 +365,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(getExp, TaskFactory.class, props);
 		}
-		
+
 		{
 			CreateNetworkTaskFactory createNet = new CreateNetworkTaskFactory(scNVManager);
 			Properties props = new Properties();
@@ -377,7 +389,7 @@ public class CyActivator extends AbstractCyActivator {
 			props.setProperty(COMMAND_EXAMPLE_JSON, "{}");
 			scNVManager.registerService(expCat, TaskFactory.class, props);
 		}
-		
+
 		{
 			ExportDiffExpTaskFactory expDE = new ExportDiffExpTaskFactory(scNVManager);
 			Properties props = new Properties();

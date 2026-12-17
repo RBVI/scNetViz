@@ -13,7 +13,9 @@ import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTask;
 
-
+/**
+ * Task behind "scnetviz load gxa experiment": downloads an experiment by accession.
+ */
 public class GXALoadExperimentTask extends AbstractTask {
 	final ScNVManager scManager;
 	final GXASource gxaSource;

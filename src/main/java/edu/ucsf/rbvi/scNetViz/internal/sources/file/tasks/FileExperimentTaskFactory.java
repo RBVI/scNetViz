@@ -6,6 +6,9 @@ import org.cytoscape.work.TaskIterator;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
 
+/**
+ * Creates {@link FileExperimentTask}s.
+ */
 public class FileExperimentTaskFactory extends AbstractTaskFactory {
 	final ScNVManager scManager;
 	final FileSource fileSource;

@@ -1,6 +1,5 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
-import java.io.File;
 import java.util.Arrays;
 
 import org.cytoscape.work.AbstractTask;
@@ -12,7 +11,9 @@ import org.cytoscape.work.util.ListSingleSelection;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 
-
+/**
+ * Shows and edits the scNetViz settings ("Apps &gt; scNetViz &gt; Settings").
+ */
 public class SettingsTask extends AbstractTask {
 
 	@Tunable(description="Log2FC cutoff", groups={"Differential Expression Calculation Settings"})
@@ -27,36 +28,27 @@ public class SettingsTask extends AbstractTask {
 	@Tunable(description="FDR cutoff", groups={"Network Creation Settings"})
 	public double netFDRCutoff = 0.05;
 
-	@Tunable(description="Maximum Genes", 
+	@Tunable(description="Maximum Genes",
 	         tooltip="<html>Limits the number of genes per category to use for network creation</html>",
 	         groups={"Network Creation Settings"})
 	public int maxGenes = 50;
 
-	@Tunable(description="Positive only", 
+	@Tunable(description="Positive only",
 	         tooltip="<html>Only include genes with a positive Log2FC</html>",
 	         groups={"Network Creation Settings"})
 	public boolean positiveOnly = false;
 
-	@Tunable(description="Heat map count limit", 
+	@Tunable(description="Heat map count limit",
 	         tooltip="<html>The number of top genes for each category will be limited by this amount.</html>",
 	         groups={"Visualization Settings"})
 	public int heatMapCount = 20;
 
-	@Tunable(description="Double-Click Action", 
+	@Tunable(description="Double-Click Action",
 	         tooltip="<html>By default, don't automatically create the networks</html>")
 	public ListSingleSelection<String> doubleClickAction = new ListSingleSelection<String>(Arrays.asList("View Data", "Create Network"));
 
 	final ScNVManager manager;
 
-	/*
-		MAX_GENES("maxGenes", "500"),
-		DE_FC_CUTOFF("deFcCutoff", "0.5"),
-		DE_MIN_PCT_CUTOFF("deMinPctCutoff", "10"),
-		TOP_GENES("topGenes",""),
-		NET_PV_CUTOFF("netPvCutoff","0.05"),
-		NET_FC_CUTOFF("netFcCutoff","1.00"),
-		DONT_ANALYZE("dontAnalyze","false");
-	*/
 
 	public SettingsTask(final ScNVManager manager) {
 		super();

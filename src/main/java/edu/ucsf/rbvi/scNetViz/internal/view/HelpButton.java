@@ -11,10 +11,17 @@ import javax.swing.JButton;
 
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * A "Help" button that opens the scNetViz documentation in the Cytoscape web browser.
+ */
 public class HelpButton extends JButton {
 	final ScNVManager scManager;
 	final String subPart;
 
+	/**
+	 * @param scManager the scNetViz manager
+	 * @param subPart the anchor of the documentation section to open, or null
+	 */
 	public HelpButton(final ScNVManager scManager, String subPart)
 	{
 		super("Help");

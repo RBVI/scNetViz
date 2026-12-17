@@ -6,14 +6,14 @@ import java.util.List;
 import javax.swing.table.AbstractTableModel;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXAMetadata;
-import edu.ucsf.rbvi.scNetViz.internal.sources.gxa.GXASource;
 
+/**
+ * Table model for the list of Expression Atlas experiments.
+ */
 public class GXAEntryTableModel extends AbstractTableModel {
 	List<Metadata> entries = null;
 
-	// static String[] columnNames = {"Accession", "Loaded", "Experiment", "Cells", "Comparisons", "Organisms", "Experimental Variables"};
 	static String[] columnNames = {"Accession", "Loaded", "Experiment", "Cells", "Organisms", "Experimental Variables"};
 
 	public GXAEntryTableModel (List<Metadata> entries) {
@@ -30,8 +30,8 @@ public class GXAEntryTableModel extends AbstractTableModel {
 	}
 
 	@Override
-	public int getRowCount() { 
-		return entries.size(); 
+	public int getRowCount() {
+		return entries.size();
 	}
 
 	@Override
@@ -77,6 +77,10 @@ public class GXAEntryTableModel extends AbstractTableModel {
 		return null;
 	}
 
+	/**
+	 * @param searchText text to look for
+	 * @return the rows whose accession matches, or whose description or species contains, the text
+	 */
 	public List<Integer> search(String searchText) {
 		String lcString = searchText.toLowerCase();
 		List<Integer> results = new ArrayList<>();
@@ -86,11 +90,15 @@ public class GXAEntryTableModel extends AbstractTableModel {
 			    contains(entry, GXAMetadata.DESCRIPTION, searchText) ||
 					contains(entry, GXAMetadata.SPECIES, searchText)) {
 				results.add(i);
-      }
+			}
 		}
 		return results;
 	}
 
+	/**
+	 * @param searchText a regular expression
+	 * @return the rows with a field that matches the expression
+	 */
 	public List<Integer> searchRegex(String searchText) {
 		// Search all accessions, organisms, and descriptions
 		List<Integer> results = new ArrayList<>();

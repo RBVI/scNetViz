@@ -2,13 +2,16 @@ package edu.ucsf.rbvi.scNetViz.internal.view;
 
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.List;
 
-import javax.swing.ListSelectionModel;
 import javax.swing.event.TableModelEvent;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableModel;
 
+/**
+ * Table model whose columns can be reordered by sorting the values in one row
+ * (e.g. sorting the cells by their value in a category row).  Sorting the same
+ * row again reverses the order.
+ */
 public abstract class SortableTableModel extends AbstractTableModel {
 	protected Integer[] columnIndex = null;
 	protected int hdrCols;
@@ -23,26 +26,26 @@ public abstract class SortableTableModel extends AbstractTableModel {
 	abstract public int getSelectedRow();
 	abstract public void setSelectedRow(int selectedRow);
 
+	/**
+	 * Reorder the (non-header) columns by their value in a row.
+	 *
+	 * @param row the row to sort by
+	 */
 	public void sortColumns(int row) {
-		//System.out.println("sorting row: "+row);
-		//System.out.println("hdrCols = "+hdrCols);
-		//System.out.println("getColumnCount()-hdrCols = "+(getColumnCount()-hdrCols));
 		Integer tmpIndex[] = new Integer[getColumnCount()-hdrCols];
 		columnIndex = null;
-		for (int i = 0; i < (getColumnCount()-hdrCols); i++) 
+		for (int i = 0; i < (getColumnCount()-hdrCols); i++)
 			tmpIndex[i] = i;
 		IndexSorter sorter = new IndexSorter(this, row, hdrCols);
 		Arrays.sort(tmpIndex, sorter);
 		columnIndex = tmpIndex;
-		// for (int i = 0; i < getColumnCount()-hdrCols; i++) {
-		// 	System.out.println("i = "+i+" columnIndex[i] = "+columnIndex[i]);
-		// 	System.out.println(getColumnName(i));
-		// 	System.out.println(getValueAt(row,i));
-		// }
 
 		fireTableChanged(new TableModelEvent(this, TableModelEvent.HEADER_ROW));
 	}
 
+	/**
+	 * Comparator that orders column indices by the values in one row.
+	 */
 	public class IndexSorter implements Comparator<Integer> {
 		final TableModel tableModel;
 		int row;
@@ -64,9 +67,6 @@ public abstract class SortableTableModel extends AbstractTableModel {
 		}
 
 		public int compare(Integer o1, Integer o2) {
-			// if (o1 < hdrCols || o2 < hdrCols) 
-			// 	return o1.compareTo(o2);
-			// if (true) return 0;
 			// Note: these are getting the data from the JTable, *not* the Matrix
 			Object v1 = tableModel.getValueAt(row, o1+hdrCols);
 			Object v2 = tableModel.getValueAt(row, o2+hdrCols);

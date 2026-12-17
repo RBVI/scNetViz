@@ -1,11 +1,16 @@
 package edu.ucsf.rbvi.scNetViz.internal.model;
 
-import java.util.Properties;
-
 import org.cytoscape.property.AbstractConfigDirPropsReader;
 import org.cytoscape.property.CyProperty;
 
+/**
+ * User settings for scNetViz, stored as Cytoscape properties ("scNetViz.props")
+ * in both the session and the configuration directory.
+ */
 public class ScNVSettings extends AbstractConfigDirPropsReader {
+	/**
+	 * The settings and their default values.
+	 */
 	public enum SETTING {
 		MAX_GENES("maxGenes", "200"),
 		DE_FC_CUTOFF("deFcCutoff", "0.5"),
@@ -37,10 +42,18 @@ public class ScNVSettings extends AbstractConfigDirPropsReader {
 		}
 	}
 
+	/**
+	 * @param setting the setting to read
+	 * @return its current value
+	 */
 	public String getSetting(SETTING setting) {
 		return getProperties().getProperty(setting.getName());
 	}
 
+	/**
+	 * @param setting the setting to change
+	 * @param value the new value
+	 */
 	public void setSetting(SETTING setting, String value) {
 		getProperties().setProperty(setting.getName(), value);
 	}

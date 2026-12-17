@@ -1,30 +1,49 @@
 package edu.ucsf.rbvi.scNetViz.internal.utils;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-
 import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
+/**
+ * Helpers for drawing plots with the cyPlot app ("cyplot" commands) and for
+ * building the JSON strings those commands expect.  Each plot is given a
+ * selection command so that selecting points in the plot selects the matching
+ * genes or cells in scNetViz.
+ */
 public class CyPlotUtils {
-	public static void createViolinPlot(ScNVManager manager, String names, String data, 
-	                                    String groups, String title, 
-	                                    String xlabel, String ylabel, String accession, 
+	/**
+	 * Draw a violin plot with no jitter.
+	 *
+	 * @see #createViolinPlot(ScNVManager, String, String, String, String, String, String, String, boolean, double)
+	 */
+	public static void createViolinPlot(ScNVManager manager, String names, String data,
+	                                    String groups, String title,
+	                                    String xlabel, String ylabel, String accession,
 	                                    boolean showAll) {
 		createViolinPlot(manager, names, data, groups, title, xlabel, ylabel, accession, showAll, 0.0);
 	}
 
-	public static void createViolinPlot(ScNVManager manager, String names, String data, 
-	                                    String groups, String title, 
-	                                    String xlabel, String ylabel, String accession, 
+	/**
+	 * Draw a violin plot ("cyplot violin").
+	 *
+	 * @param manager the scNetViz manager
+	 * @param names JSON map of trace name to point names
+	 * @param data JSON map of trace name to values
+	 * @param groups comma-separated list of the traces, in display order
+	 * @param title the plot title
+	 * @param xlabel the x axis label
+	 * @param ylabel the y axis label
+	 * @param accession the experiment accession; used as the plot id and for selection
+	 * @param showAll show all of the points, not just outliers
+	 * @param jitter the amount of jitter for the points
+	 */
+	public static void createViolinPlot(ScNVManager manager, String names, String data,
+	                                    String groups, String title,
+	                                    String xlabel, String ylabel, String accession,
 	                                    boolean showAll, double jitter) {
-		// System.out.println("createViolinPlot");
 		Map<String, Object> argMap = new HashMap<>();
 		argMap.put("data", data);
 		argMap.put("editor", "false");
@@ -43,9 +62,22 @@ public class CyPlotUtils {
 		manager.executeCommand("cyplot", "violin", argMap);
 	}
 
+	/**
+	 * Draw a scatter plot ("cyplot scatter"), typically of a cell embedding.
+	 *
+	 * @param manager the scNetViz manager
+	 * @param names JSON map of trace name to point names
+	 * @param xValues JSON map of trace name to x values
+	 * @param yValues JSON map of trace name to y values
+	 * @param zValues JSON map of trace name to values used to color the points, or null
+	 * @param title the plot title
+	 * @param xlabel the x axis label
+	 * @param ylabel the y axis label
+	 * @param accession the experiment accession; used as the plot id and for selection
+	 */
 	public static void createScatterPlot(ScNVManager manager, String names, String xValues, String yValues,
 	                                     String zValues,
-	                                     String title, 
+	                                     String title,
 	                                     String xlabel, String ylabel, String accession) {
 		Map<String, Object> argMap = new HashMap<>();
 		argMap.put("xValues", xValues);
@@ -69,8 +101,21 @@ public class CyPlotUtils {
 		manager.executeCommand("cyplot", "scatter", argMap);
 	}
 
+	/**
+	 * Draw a heat map ("cyplot heat").
+	 *
+	 * @param manager the scNetViz manager
+	 * @param rowLabels JSON list of row labels
+	 * @param columnLabels JSON list of column labels
+	 * @param data JSON map of column label to values
+	 * @param title the plot title
+	 * @param xlabel the x axis label
+	 * @param ylabel the y axis label
+	 * @param accession the experiment accession; used as the plot id and for selection
+	 * @param posOnly use a sequential (rather than diverging) palette
+	 */
 	public static void createHeatMap(ScNVManager manager, String rowLabels, String columnLabels,
-	                                 String data, String title, 
+	                                 String data, String title,
 	                                 String xlabel, String ylabel, String accession, boolean posOnly) {
 		Map<String, Object> argMap = new HashMap<>();
 		argMap.put("rowLabels", rowLabels);
@@ -87,9 +132,16 @@ public class CyPlotUtils {
 		manager.executeCommand("cyplot", "heat", argMap);
 	}
 
-	// For Violin plots, we want to exclude NaNs, which means that our name array is different
-	// for each trace.  So, we create a map with two strings, one for names and one for data
-	public static String[] mapToDataAndNames(Map<String, double[]> dataMap, List<String> names, 
+	/**
+	 * Convert a map of trace name to per-cell values into the JSON "names" and
+	 * "data" strings used by a violin plot.  NaN values are left out.
+	 *
+	 * @param dataMap trace name to one value per cell
+	 * @param names the cell names
+	 * @param columns the traces to include, in order
+	 * @return a two-element array: the names JSON and the data JSON
+	 */
+	public static String[] mapToDataAndNames(Map<String, double[]> dataMap, List<String> names,
 	                                         List<String> columns) {
 		StringBuilder dataBuilder = new StringBuilder();
 		StringBuilder namesBuilder = new StringBuilder();
@@ -121,6 +173,10 @@ public class CyPlotUtils {
 		return returnString;
 	}
 
+	/**
+	 * @param dataMap trace name to values
+	 * @return the map as a JSON object of arrays
+	 */
 	public static String mapToData(Map<String, double[]> dataMap) {
 		StringBuilder builder = new StringBuilder();
 		builder.append("{");
@@ -142,6 +198,10 @@ public class CyPlotUtils {
 		return builder.substring(0, builder.length()-1)+"}";
 	}
 
+	/**
+	 * @param names the strings to join
+	 * @return the strings joined with commas
+	 */
 	public static String listToCSV(List<String> names) {
 		StringBuilder builder = new StringBuilder();
 		for (String s: names) {
@@ -150,6 +210,11 @@ public class CyPlotUtils {
 		return builder.substring(0, builder.length()-1);
 	}
 
+	/**
+	 * @param names a list of label arrays
+	 * @param hdr which value in each array to use
+	 * @return a JSON array of the selected labels
+	 */
 	public static String listToJSON(List<String[]> names, int hdr) {
 		StringBuilder builder = new StringBuilder();
 		builder.append("[");
@@ -159,6 +224,11 @@ public class CyPlotUtils {
 		return builder.substring(0, builder.length()-1)+"]";
 	}
 
+	/**
+	 * @param coords cell to coordinates
+	 * @param index which coordinate to use (0 for x, 1 for y)
+	 * @return a JSON array of that coordinate for each cell
+	 */
 	public static String coordinatesToJSON(Map<String,double[]> coords, int index) {
 		StringBuilder builder = new StringBuilder();
 		builder.append("[");
@@ -172,28 +242,27 @@ public class CyPlotUtils {
 		return builder.toString();
 	}
 
-	/*
-	public static String coordinatesToJSON(double[][] coords, int index) {
-		StringBuilder builder = new StringBuilder();
-		builder.append("[");
-		for (int cell = 0; cell < coords.length-1; cell++) {
-			builder.append(coords[cell][index]+",");
-		}
-		builder.append(coords[coords.length-1][index]+"]");
-		return builder.toString();
-	}
-	*/
-
-	public static String valuesToJSON(DoubleMatrix matrix, int row, boolean log) {
-		StringBuilder builder = new StringBuilder();
-		builder.append("[");
-		for (int column = 0; column < matrix.getNCols()-1; column++) {
-			builder.append(getNonNaNValue(matrix.getDoubleValue(row, column),0.0, log)+",");
-		}
-		builder.append(getNonNaNValue(matrix.getDoubleValue(row, matrix.getNCols()-1),0.0, log)+"]");
+	/**
+	 * @param matrix the matrix
+	 * @param row the row to convert
+	 * @param columns the columns to include, which can't be empty
+	 * @param log if true, use the natural log of each value
+	 * @return a JSON array of the values in the row; NaN values become 0
+	 */
+	public static String valuesToJSON(DoubleMatrix matrix, int row, List<Integer> columns, boolean log) {
+		StringBuilder builder = new StringBuilder("[");
+		for (int column: columns)
+			builder.append(getNonNaNValue(matrix.getDoubleValue(row, column), 0.0, log)+",");
+		builder.setCharAt(builder.length()-1, ']');
 		return builder.toString();
 	}
 
+	/**
+	 * @param map trace name to the cells in that trace
+	 * @param list unused
+	 * @param hdr unused
+	 * @return a JSON object mapping each trace to its list of cell names
+	 */
 	public static String listToMap(Map<Object, List<String>> map, List<String[]> list, int hdr) {
 		StringBuilder builder = new StringBuilder();
 		builder.append("{");
@@ -209,6 +278,12 @@ public class CyPlotUtils {
 		return builder.toString();
 	}
 
+	/**
+	 * @param map trace name to the cells in that trace
+	 * @param coords cell to coordinates
+	 * @param index which coordinate to use (0 for x, 1 for y)
+	 * @return a JSON object mapping each trace to the coordinate of each of its cells
+	 */
 	public static String coordsToMap(Map<Object, List<String>> map, Map<String,double[]> coords, int index) {
 		StringBuilder builder = new StringBuilder();
 		builder.append("{");
@@ -226,23 +301,12 @@ public class CyPlotUtils {
 		return builder.toString();
 	}
 
-	/*
-	public static String coordsToMap(Map<Object, List<Integer>> map, double[][] coords, int index) {
-		StringBuilder builder = new StringBuilder();
-		builder.append("{");
-		for (Object trace: map.keySet()) {
-			builder.append("\""+trace.toString()+"\":[");
-			for (Integer i: map.get(trace)) {
-				builder.append(coords[i][index]+",");
-			}
-			builder.setCharAt(builder.length()-1, ']');
-			builder.append(",");
-		}
-		builder.setCharAt(builder.length()-1, '}');
-		return builder.toString();
-	}
-	*/
-
+	/**
+	 * @param v the value
+	 * @param missing what to return if {@code v} is NaN
+	 * @param log if true, return the natural log of {@code v}
+	 * @return the (possibly logged) value, or {@code missing}
+	 */
 	public static double getNonNaNValue(double v, double missing, boolean log) {
 		if (!Double.isNaN(v))
 			if (log)

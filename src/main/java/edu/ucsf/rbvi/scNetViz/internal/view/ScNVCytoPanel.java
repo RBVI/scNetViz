@@ -4,8 +4,6 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -21,28 +19,20 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.Icon;
-import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
 
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.application.events.SetCurrentNetworkListener;
 import org.cytoscape.application.events.SetCurrentNetworkEvent;
 import org.cytoscape.application.swing.CytoPanelComponent2;
 import org.cytoscape.application.swing.CytoPanelName;
-import org.cytoscape.model.CyIdentifiable;
 import org.cytoscape.model.CyNetwork;
 import org.cytoscape.model.CyNode;
-import org.cytoscape.model.CyTable;
-import org.cytoscape.model.CyTableUtil;
-import org.cytoscape.model.events.RowSetRecord;
 import org.cytoscape.model.events.RowsSetEvent;
 import org.cytoscape.model.events.RowsSetListener;
 import org.cytoscape.util.swing.IconManager;
@@ -59,18 +49,21 @@ import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.CreateNetworkTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.HeatMapTask;
-import edu.ucsf.rbvi.scNetViz.internal.tasks.ViolinDiffExpTask;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.ShowExperimentTableTask;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CyPlotUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.LogUtils;
 import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
 /**
- * Displays controls for scNetViz
- * @author Scooter Morris
+ * The scNetViz results panel, shown in the east panel of Cytoscape for
+ * networks created by scNetViz.  It shows which experiment and category the
+ * current network came from, the plot menu, the cutoffs for comparing
+ * category values, and controls for selecting enriched genes.  It follows the
+ * current network and node selection.
  *
+ * @author Scooter Morris
  */
-public class ScNVCytoPanel extends JPanel 
+public class ScNVCytoPanel extends JPanel
                            implements CytoPanelComponent2, RowsSetListener, ActionListener,
                                       SetCurrentNetworkListener {
 
@@ -87,7 +80,6 @@ public class ScNVCytoPanel extends JPanel
 
 	private JTextField log2FC;
 	private JTextField pValue;
-	// private JTextField topNGenes;
 	private JTextField maxGenes;
 	private JTextField FDRCutoff;
 	private ExperimentLabel experimentLabel;
@@ -95,8 +87,6 @@ public class ScNVCytoPanel extends JPanel
 	private String enrichmentType = "entireNetwork";
 
 	private boolean positiveOnly = false;
-
-	private boolean tSNEShown = false;
 
 	private PullDownMenu plotMenu;
 
@@ -136,7 +126,6 @@ public class ScNVCytoPanel extends JPanel
 		mainPanel.add(createEnrichmentPanel());
 		mainPanel.add(Box.createVerticalGlue());
 		// TODO: add a heat map for currently selected nodes
-		// mainPanel.add(createHeatMapPanel());
 		JScrollPane scrollPane = new JScrollPane(mainPanel, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
 		                                         JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
@@ -202,6 +191,9 @@ public class ScNVCytoPanel extends JPanel
 		return "ScNetViz";
 	}
 
+	/**
+	 * Rebuild the plot menu, e.g. after a new cell embedding has been computed.
+	 */
 	public void updatePlotMenu() {
 		plotMenu.updateMenu(getPlotMap());
 	}
@@ -217,11 +209,9 @@ public class ScNVCytoPanel extends JPanel
 		return menu;
 	}
 
-
 	private JPanel createLabelPanel() {
 		JPanel labelPanel = new JPanel();
 		labelPanel.setLayout(new BoxLayout(labelPanel, BoxLayout.PAGE_AXIS));
-		// labelPanel.add(new JSeparator(SwingConstants.HORIZONTAL));
 		{
 			JPanel pnl = new JPanel();
 			pnl.setLayout(new BoxLayout(pnl, BoxLayout.LINE_AXIS));
@@ -296,14 +286,14 @@ public class ScNVCytoPanel extends JPanel
 				for (List<String> lbl: categoryLabelMap.values())
 					labels.addAll(lbl);
 
-				JComboBox<String> categoryBox = 
+				JComboBox<String> categoryBox =
 					new JComboBox<String>(labels.toArray(new String[1]));
 
 				String categoryRow = ModelUtils.getCategoryRowFromNetwork(manager, network);
 
 				categoryBox.setSelectedItem(categoryRow);
 
-			 	Dimension size = new Dimension(200,25);
+				Dimension size = new Dimension(200,25);
 				categoryBox.setPreferredSize(size);
 				categoryBox.setMaximumSize(new Dimension(250,25));
 				categoryBox.setSize(size);
@@ -342,11 +332,11 @@ public class ScNVCytoPanel extends JPanel
 					JPanel innerPanel = new JPanel();
 					innerPanel.setLayout(new BoxLayout(innerPanel, BoxLayout.PAGE_AXIS));
 
-					pValue = ViewUtils.addLabeledField(innerPanel, "FDR:", 
+					pValue = ViewUtils.addLabeledField(innerPanel, "FDR:",
 					                                   manager.getSetting(SETTING.NET_PV_CUTOFF));
-					log2FC = ViewUtils.addLabeledField(innerPanel, "log2FC:", 
+					log2FC = ViewUtils.addLabeledField(innerPanel, "log2FC:",
 					                                   manager.getSetting(SETTING.NET_FC_CUTOFF));
-					maxGenes = ViewUtils.addLabeledField(innerPanel, "Max genes:", 
+					maxGenes = ViewUtils.addLabeledField(innerPanel, "Max genes:",
 					                                     manager.getSetting(SETTING.MAX_GENES));
 					innerPanel.add(ViewUtils.addJCheckBox(this, "Positive only", "positiveOnlyComp", positiveOnly));
 					innerPanel.add(ViewUtils.addButton(this, "Create Networks", "createNetworks"));
@@ -387,9 +377,7 @@ public class ScNVCytoPanel extends JPanel
 			JPanel panel = new JPanel();
 			panel.setLayout(new BoxLayout(panel, BoxLayout.LINE_AXIS));
 			panel.add(Box.createRigidArea(new Dimension(15,0)));
-			// panel.add(Box.createHorizontalGlue());
 			panel.add(ViewUtils.addButton(this, "Retrieve Table", "getEnrichment"));
-			// panel.add(Box.createHorizontalGlue());
 			panel.add(Box.createRigidArea(new Dimension(10,0)));
 			enrichmentPanel.add(panel);
 		}
@@ -478,23 +466,14 @@ public class ScNVCytoPanel extends JPanel
 					double pV = Double.parseDouble(pValue.getText());
 					double log2FCCutoff = Double.parseDouble(log2FC.getText());
 					int nGenes = -1;
-					/*
-				 	if (topNGenes.getText() != null && !topNGenes.getText().equals(""))
-						nGenes = Integer.parseInt(topNGenes.getText());
-					*/
 					int maxG = Integer.parseInt(maxGenes.getText());
-					Task createNetworks = new CreateNetworkTask(manager, diffExp, pV, log2FCCutoff, 
-					                                            nGenes, positiveOnly, maxG); 
+					Task createNetworks = new CreateNetworkTask(manager, diffExp, pV, log2FCCutoff,
+					                                            nGenes, positiveOnly, maxG);
 					manager.executeTasks(new TaskIterator(createNetworks));
 				}
 				break;
 			default:
 		}
-	}
-
-	private JPanel createHeatMapPanel() {
-		JPanel heatMapPanel = new JPanel();
-		return new CollapsablePanel(iconFont, "HeatMap", heatMapPanel, false);
 	}
 
 	String[] getComparisons() {
@@ -535,7 +514,7 @@ public class ScNVCytoPanel extends JPanel
 			}
 
 			// Use a separate task for this since we've got some options...
-			HeatMapTask task = new HeatMapTask(manager, currentCategory, geneNames, dataMap, categoryNames, 
+			HeatMapTask task = new HeatMapTask(manager, currentCategory, geneNames, dataMap, categoryNames,
 			                                   positiveOnly, selectedNodes.size(), currentCategoryColumn);
 			manager.executeTasks(new TaskIterator(task));
 		}
@@ -561,7 +540,7 @@ public class ScNVCytoPanel extends JPanel
 			String[] dataAndNames = CyPlotUtils.mapToDataAndNames(dataMap, geneNames, categoryNames);
 			String accession = experiment.getMetadata().get(Metadata.ACCESSION).toString();
 			String title = experiment.getSource().toString()+" "+ accession+ " Differential Expression";
-			CyPlotUtils.createViolinPlot(manager, dataAndNames[0], dataAndNames[1], 
+			CyPlotUtils.createViolinPlot(manager, dataAndNames[0], dataAndNames[1],
 			                             CyPlotUtils.listToCSV(categoryNames), title, "", "Log(FC)", accession, false);
 		}
 	}

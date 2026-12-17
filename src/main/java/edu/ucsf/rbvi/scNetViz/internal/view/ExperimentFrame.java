@@ -6,16 +6,12 @@ import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
-
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextPane;
@@ -30,6 +26,11 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.tasks.SettingsTask;
 
+/**
+ * The window for one experiment.  It has three tabs: the expression matrix
+ * with the cell plot ({@link TPMTab}), the categories ({@link CategoriesTab}),
+ * and the differential expression results ({@link DiffExpTab}).
+ */
 public class ExperimentFrame extends JFrame {
 	final ScNVManager scManager;
 	final String[] titles = {"TPM", "Categories", "DiffExp"};
@@ -55,7 +56,6 @@ public class ExperimentFrame extends JFrame {
 
 	public void addTPMContent(String title, JPanel content) {
 		titles[0] = title;
-    // System.out.println("titles[0] = "+titles[0]);
 		jFrame.setTitle(titles[0]);
 		JPanel panel = (JPanel)tabbedPane.getComponentAt(0);
 		panel.removeAll();
@@ -111,15 +111,24 @@ public class ExperimentFrame extends JFrame {
 		}
 	}
 
+	/**
+	 * Select genes in the expression and differential expression tabs.
+	 *
+	 * @param geneLabels the genes to select
+	 */
 	public void selectGenes(List<String> geneLabels) {
 		tpmTab.selectGenes(geneLabels);
 		diffExpTab.selectGenes(geneLabels);
 	}
 
+	/**
+	 * Select cells in the categories tab.
+	 *
+	 * @param assayLabels the cells to select
+	 */
 	public void selectAssays(List<String> assayLabels) {
 		categoriesTab.selectAssays(assayLabels);
 	}
-
 
 	private void init() {
 		headerPane = new JPanel();

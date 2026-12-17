@@ -4,17 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.cytoscape.work.AbstractTask;
-import org.cytoscape.work.ProvidesTitle;
 import org.cytoscape.work.TaskMonitor;
 import org.cytoscape.work.Tunable;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
-
+/**
+ * Selects genes and/or cells in an experiment's window ("scnetviz select").
+ * This is the command that the cyPlot plots run when the user selects points.
+ */
 public class SelectTask extends AbstractTask {
 
 	@Tunable(description="Genes to select", context="nogui")

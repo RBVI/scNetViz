@@ -2,15 +2,16 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.file;
 
 import java.io.File;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 
-import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 
+/**
+ * Metadata for an experiment read from a file.
+ */
 public class FileMetadata extends HashMap<String, Object> implements Metadata {
 	public static String ASSAYS = "assays";
 	public static String FACTORS = "factors";
@@ -24,9 +25,9 @@ public class FileMetadata extends HashMap<String, Object> implements Metadata {
 		put(FILE, file);
 	}
 
-  public FileMetadata() {
-    super();
-  }
+	public FileMetadata() {
+		super();
+	}
 
 	public String toString() {
 		return get(ACCESSION)+": "+get(DESCRIPTION);
@@ -54,12 +55,12 @@ public class FileMetadata extends HashMap<String, Object> implements Metadata {
 		return json.substring(0, json.length()-1)+"}";
 	}
 
-  /*
-  Getting experiment: {"file":"\/var\/tmp\/TCGA_BRCA\/TCGA_BRCA.expression.fpkm.zip","species":"Homo sapiens","description":"Experiment loaded from file","accession":"TCGA_BRCA.expression.fpkm.zip","type":"File"}
+	/*
+	Getting experiment: {"file":"\/var\/tmp\/TCGA_BRCA\/TCGA_BRCA.expression.fpkm.zip","species":"Homo sapiens","description":"Experiment loaded from file","accession":"TCGA_BRCA.expression.fpkm.zip","type":"File"}
   */
 	public static FileMetadata fromJSON(JSONObject metadata) {
-    File f = new File((String)metadata.get("file"));
-    FileMetadata fm = new FileMetadata(f);
-    return fm;
-  }
+		File f = new File((String)metadata.get("file"));
+		FileMetadata fm = new FileMetadata(f);
+		return fm;
+	}
 }

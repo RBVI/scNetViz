@@ -31,7 +31,7 @@ class ScNetVizManager():
       if source == "GXA":
         scnetviz_v2.gxa.fetch_experiment(accession, path)
       else:
-        return None
+        raise FileNotFoundError("No matrix on the server for %s/%s"%(source, accession))
 
     adata = sc.read_10x_mtx(path, var_names="gene_symbols", cache=True)
 

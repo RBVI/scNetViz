@@ -5,12 +5,16 @@ import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
-import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 
 // Tunable to choose experiment?
 
+/**
+ * Calculates differential expression for the selected (or default) row of a
+ * category and stores the result on the experiment.  The result is available
+ * as a {@link DifferentialExpression} from {@link #getResults}.
+ */
 public class CalculateDETask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 
@@ -25,6 +29,12 @@ public class CalculateDETask extends AbstractTask implements ObservableTask {
 		this.manager = manager;
 	}
 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param category the category whose values define the groups of cells
+	 * @param dDRCutoff minimum detection rate for a gene to be tested
+	 * @param log2FCCutoff minimum absolute log2 fold change for a gene to be tested
+	 */
 	public CalculateDETask(final ScNVManager manager, Category category, double dDRCutoff, double log2FCCutoff) {
 		super();
 		this.manager = manager;
@@ -41,7 +51,7 @@ public class CalculateDETask extends AbstractTask implements ObservableTask {
 			row = category.getDefaultRow();
 			if (row < 0) {
 				// Nothing selected and no default
-				monitor.showMessage(TaskMonitor.Level.ERROR, 
+				monitor.showMessage(TaskMonitor.Level.ERROR,
 			                      "No row was selected and this category does not have a default row");
 				return;
 			}
@@ -52,7 +62,7 @@ public class CalculateDETask extends AbstractTask implements ObservableTask {
 			category.getExperiment().setDiffExp(diffExp);
 		} catch (Exception exp) {
 			exp.printStackTrace();
-			monitor.showMessage(TaskMonitor.Level.ERROR, 
+			monitor.showMessage(TaskMonitor.Level.ERROR,
 			                    "Unable to complete differential expression calculation: "+exp.getMessage());
 		}
 	}

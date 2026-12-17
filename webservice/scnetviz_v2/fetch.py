@@ -23,7 +23,12 @@ class FetchFile:
     # Get the MTX file
     if source == "GXA":
       print("Fetching "+source+"/"+accession)
-      scnetviz_v2.gxa.fetch_experiment(accession, filePath)
+      try:
+        scnetviz_v2.gxa.fetch_experiment(accession, filePath)
+      except Exception as e:
+        resp.status = falcon.HTTP_502
+        resp.text = json.dumps({"error": str(e)})
+        return
     else:
       resp.code = falcon.HTTP_400
       resp.text = '{"error":"Only supported for GXA"}'

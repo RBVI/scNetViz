@@ -2,7 +2,6 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.file.tasks;
 
 import java.io.File;
 import java.util.Arrays;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -18,13 +17,13 @@ import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.api.Metadata;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileCategory;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileExperiment;
-import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileMetadata;
 import edu.ucsf.rbvi.scNetViz.internal.sources.file.FileSource;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
 import edu.ucsf.rbvi.scNetViz.internal.view.CategoriesTab;
 import edu.ucsf.rbvi.scNetViz.internal.view.ExperimentFrame;
 
+/**
+ * Task behind "scnetviz add file category": reads a category from a file and adds it to an experiment.
+ */
 public class FileCategoryTask extends AbstractTask implements ObservableTask {
 	final ScNVManager scManager;
 	final FileSource fileSource;
@@ -75,16 +74,16 @@ public class FileCategoryTask extends AbstractTask implements ObservableTask {
 			cat = FileCategory.fetchCategory(scManager, exp, file,
 			                                 dataType.getSelectedValue(), null,
 			                                 pivot, hdrCols, keyColumn, false, taskMonitor);
-      if (cat == null) {
-		    taskMonitor.setStatusMessage("Failed to read category file: "+file);
-        return;
-      }
+			if (cat == null) {
+				taskMonitor.setStatusMessage("Failed to read category file: "+file);
+				return;
+			}
 			exp.addCategory(cat);
 			ExperimentFrame expFrame = scManager.getExperimentFrame(exp);
 			if (expFrame != null) {
 				String accession = (String)exp.getMetadata().get(Metadata.ACCESSION);
 				CategoriesTab catTab = new CategoriesTab(scManager, exp, expFrame);
-      	expFrame.addCategoriesContent(accession+": Categories Tab", catTab);
+				expFrame.addCategoriesContent(accession+": Categories Tab", catTab);
 				catTab.changeCategory(cat, -1);
 			}
 

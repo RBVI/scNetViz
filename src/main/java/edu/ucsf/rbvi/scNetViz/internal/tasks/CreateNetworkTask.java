@@ -1,6 +1,7 @@
 package edu.ucsf.rbvi.scNetViz.internal.tasks;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,17 +27,22 @@ import org.cytoscape.work.TaskObserver;
 import org.cytoscape.work.Tunable;
 import org.cytoscape.work.TunableSetter;
 import org.cytoscape.work.json.JSONResult;
-import org.cytoscape.work.util.ListSingleSelection;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
 import edu.ucsf.rbvi.scNetViz.internal.model.DifferentialExpression;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.model.ScNVSettings.SETTING;
 import edu.ucsf.rbvi.scNetViz.internal.utils.ModelUtils;
 
 // Tunable to choose experiment?
 
+/**
+ * Creates the networks for differential expression results.  For each category
+ * value it finds the genes that pass the cutoffs, fetches one STRING network
+ * ("string protein query") for the union of all of those genes, and then creates
+ * a subnetwork for each category value.  The differential expression values are
+ * added to the node table and a style colors the nodes by fold change.
+ */
 public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 	final ScNVManager manager;
 	final CyEventHelper cyEventHelper;
@@ -52,7 +58,16 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 	int maxGenes;
 	boolean positiveOnly;
 
-	public CreateNetworkTask(final ScNVManager manager, DifferentialExpression diffExp, 
+	/**
+	 * @param manager the scNetViz manager
+	 * @param diffExp the differential expression results
+	 * @param fdrCutoff maximum FDR for a gene to be included
+	 * @param log2FCCutoff minimum log2 fold change for a gene to be included
+	 * @param nGenes the number of top genes to use
+	 * @param positiveOnly only include genes with positive fold changes
+	 * @param maxGenes the maximum number of genes per category value
+	 */
+	public CreateNetworkTask(final ScNVManager manager, DifferentialExpression diffExp,
 	                         double fdrCutoff, double log2FCCutoff, int nGenes, boolean positiveOnly,
 	                         int maxGenes) {
 		super();
@@ -68,7 +83,7 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 	}
 
 	public void run(TaskMonitor monitor) {
-    try {
+		try {
 		monitor.setTitle("Creating Networks");
 
 		Category category = diffExp.getCurrentCategory();
@@ -86,12 +101,11 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		for (Object cat: categoryValues) {
 			// Get the genes that match our criteria
 			List<String> geneList = new ArrayList<>();
-			diffExp.getGeneList(cat, fdrCutoff, log2FCCutoff, 
+			diffExp.getGeneList(cat, fdrCutoff, log2FCCutoff,
 			                    topGenes, positiveOnly, maxGenes, geneList);
 			if (geneList != null && geneList.size() > 0) {
 				allGenes.addAll(geneList);
 				geneMap.put(cat, geneList);
-				// System.out.println("Ordered gene list for "+cat+" "+geneList);
 			} else {
 				monitor.showMessage(TaskMonitor.Level.WARN, "No genes passed the cutoff for "+category.mkLabel(cat));
 			}
@@ -108,9 +122,10 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 
 		for (Object cat: categoryValues) {
 			List<String> geneList = geneMap.get(cat);
+			if (geneList == null) continue; // None passed the cutoffs
 			createSubNetwork(cat, category.mkLabel(cat), geneList, monitor);
 		}
-    } catch (Exception e) {e.printStackTrace();}
+		} catch (Exception e) {e.printStackTrace();}
 	}
 
 	// TODO: return the networks?
@@ -120,7 +135,7 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		return null;
 	}
 
-	private void createStringNetwork(Object cat, String name, List<String> geneList, 
+	private void createStringNetwork(Object cat, String name, List<String> geneList,
 	                                 Map<Object, List<String>> geneMap, TaskMonitor monitor) {
 		monitor.setTitle("Retrieving STRING network for: "+name);
 		monitor.showMessage(TaskMonitor.Level.INFO, "Retrieving STRING network for: "+name);
@@ -129,9 +144,9 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		args.put("species", diffExp.getCurrentCategory().getExperiment().getSpecies());
 		args.put("limit", "0");
 		args.put("includesViruses", "false");
-    System.out.println("species = "+args.get("species"));
-    System.out.println("query = "+args.get("query"));
-		manager.executeCommand("string", "protein query", args, 
+		System.out.println("species = "+args.get("species"));
+		System.out.println("query = "+args.get("query"));
+		manager.executeCommand("string", "protein query", args,
 		                       new RenameNetwork(diffExp, cat, name, geneList, geneMap, false, monitor), true);
 		cyEventHelper.flushPayloadEvents();
 	}
@@ -156,6 +171,10 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		return str;
 	}
 
+	/**
+	 * Observer that finishes setting up a newly created network (name, STRING
+	 * settings, and optionally enrichment) once the command that creates it finishes.
+	 */
 	private class RenameNetwork implements TaskObserver {
 		String name;
 		List<String> geneList;
@@ -165,7 +184,7 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		final TaskMonitor monitor;
 		final Map<Object, List<String>> geneMap;
 
-		public RenameNetwork(final DifferentialExpression diffExp, Object cat, String newName, 
+		public RenameNetwork(final DifferentialExpression diffExp, Object cat, String newName,
 		                     final List<String> geneList, final Map<Object, List<String>> geneMap,
 		                     boolean getEnrichment, final TaskMonitor monitor) {
 			this.name = newName;
@@ -178,7 +197,7 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 		}
 
 		public void allFinished(FinishStatus status) {}
-		
+
 		public void taskFinished(ObservableTask task) {
 			Object res = task.getResults(JSONResult.class);
 			if (res == null) return;
@@ -195,7 +214,6 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 			CyNetworkView networkView = null;
 			if (res instanceof JSONResult) {
 				network = ModelUtils.getNetworkFromJSON(manager, (JSONResult)res);
-				// System.out.println("Got network "+network+" from "+((JSONResult)res).getJSON());
 			} else if (res instanceof CyNetworkView) {
 				networkView = (CyNetworkView)res;
 				network = ((CyNetworkView)res).getModel();
@@ -204,8 +222,6 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 				ModelUtils.rename(network, network, name+" Network");
 				cyEventHelper.flushPayloadEvents();
 			}
-
-			baseStyle = ModelUtils.getVisualStyle(manager, "STRING style");
 
 			Map<String, Object> args = new HashMap<>();
 			args.put("network", network.getRow(network).get(CyNetwork.NAME, String.class));
@@ -253,20 +269,20 @@ public class CreateNetworkTask extends AbstractTask implements ObservableTask {
 			} else {
 				monitor.setTitle("Adding data to network for: "+name);
 				unionNetwork = network;
+				// The clusters' styles are based on the one stringApp made.  Its name depends on the version
+				baseStyle = ModelUtils.getVisualStyle(manager, network);
 				Set<Object> categoryValues = diffExp.getCategoryValues();
 				// Add our information to the network tables: source, experiment accession, category
 				ModelUtils.addNetworkColumns(manager, network);
 				ModelUtils.updateNetworkData(manager, network, experiment, category, null);
 				for (Object cat1: categoryValues) {
-					List<String> sortedList = geneMap.get(cat1);
+					List<String> sortedList = geneMap.getOrDefault(cat1, Collections.emptyList());
 
 					ModelUtils.createDEColumns(manager, network, diffExp, category.mkLabel(cat1));
 					// Add the data
 					ModelUtils.updateDEData(manager, network, geneList, diffExp, category.mkLabel(cat1), sortedList);
 
 				}
-				// Task resultsPanelTask = new ShowResultsPanelTask(manager, experiment);
-				// manager.executeTasks(new TaskIterator(resultsPanelTask));
 			}
 		}
 	}

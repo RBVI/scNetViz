@@ -2,7 +2,6 @@ package edu.ucsf.rbvi.scNetViz.internal.sources.gxa;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +13,6 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 import org.cytoscape.application.CyUserLog;
-import org.cytoscape.service.util.CyServiceRegistrar;
 import org.cytoscape.work.TaskFactory;
 import org.cytoscape.work.TaskMonitor;
 
@@ -36,10 +34,7 @@ import static org.cytoscape.work.ServiceProperties.COMMAND_NAMESPACE;
 import static org.cytoscape.work.ServiceProperties.COMMAND_SUPPORTS_JSON;
 import static org.cytoscape.work.ServiceProperties.COMMAND_EXAMPLE_JSON;
 
-import static org.cytoscape.work.ServiceProperties.ID;
-import static org.cytoscape.work.ServiceProperties.IN_MENU_BAR;
 import static org.cytoscape.work.ServiceProperties.IN_TOOL_BAR;
-import static org.cytoscape.work.ServiceProperties.INSERT_SEPARATOR_BEFORE;
 import static org.cytoscape.work.ServiceProperties.LARGE_ICON_URL;
 import static org.cytoscape.work.ServiceProperties.MENU_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.PREFERRED_MENU;
@@ -47,6 +42,13 @@ import static org.cytoscape.work.ServiceProperties.TITLE;
 import static org.cytoscape.work.ServiceProperties.TOOL_BAR_GRAVITY;
 import static org.cytoscape.work.ServiceProperties.TOOLTIP;
 
+/**
+ * {@link Source} for the EBI
+ * <a href="https://www.ebi.ac.uk/gxa/sc/">Single Cell Expression Atlas</a> (GXA).
+ * The list of experiments is fetched from {@link #EXPERIMENTS_URL}.  Registers
+ * the "From Single Cell Expression Atlas..." menu and the "scnetviz list gxa
+ * entries" and "scnetviz load gxa experiment" commands.
+ */
 public class GXASource implements Source {
 	public static String EXPERIMENTS_URL = "https://www.ebi.ac.uk/gxa/sc/json/experiments";
 
@@ -93,7 +95,7 @@ public class GXASource implements Source {
 
 			scNVManager.registerService(new GXAListEntriesTaskFactory(manager, this), TaskFactory.class, props);
 		}
-		
+
 		{
 			Properties props = new Properties();
 			props.put(COMMAND_NAMESPACE, "scnetviz");
@@ -108,6 +110,11 @@ public class GXASource implements Source {
 	public String getName() { return "GXA"; }
 	public String toString() { return "Single Cell Expression Atlas"; }
 
+	/**
+	 * Fetch the list of experiments from the Expression Atlas.
+	 *
+	 * @param taskMonitor monitor for error messages
+	 */
 	public void loadGXAEntries(TaskMonitor taskMonitor) {
 		if (metadataMap.size() > 0) return;
 		JSONObject json;
@@ -124,7 +131,7 @@ public class GXASource implements Source {
 			GXAMetadata entry = new GXAMetadata((JSONObject)exp);
 			metadataMap.put((String)entry.get(Metadata.ACCESSION), entry);
 		}
-  }
+	}
 
 	public List<String> getAccessions() {
 		if (metadataMap.size() == 0)
@@ -138,11 +145,11 @@ public class GXASource implements Source {
 		return new ArrayList<>(metadataMap.values());
 	}
 
-  public Metadata getMetadata(String accession) {
-    if (metadataMap.containsKey(accession))
-      return metadataMap.get(accession);
-    return null;
-  }
+	public Metadata getMetadata(String accession) {
+		if (metadataMap.containsKey(accession))
+			return metadataMap.get(accession);
+		return null;
+	}
 
 	@Override
 	public Experiment getExperiment(String accession) {
@@ -161,6 +168,16 @@ public class GXASource implements Source {
 		return getExperiment(metadataMap.get(accession), monitor, showTable);
 	}
 
+	/**
+	 * Download an experiment.
+	 *
+	 * @param metadata the experiment's metadata
+	 * @param monitor monitor to report progress to
+	 * @param showTable if true, download the clusters and design right away, reporting
+	 * to the monitor; otherwise they are downloaded in background threads
+	 *
+	 * @return the experiment
+	 */
 	public Experiment getExperiment(Metadata metadata, TaskMonitor monitor, boolean showTable) {
 		GXAExperiment exp = new GXAExperiment(scNVManager, this, (GXAMetadata)metadata);
 		exp.fetchMTX (monitor);
@@ -176,6 +193,11 @@ public class GXASource implements Source {
 
 	public GXAEntryFrame getEntryFrame() { return entryFrame; }
 
+	/**
+	 * Show or hide the window that lists the available experiments.
+	 *
+	 * @param showHide true to show, false to hide
+	 */
 	public void showEntriesTable(boolean showHide) {
 		if (entryFrame == null && showHide) {
 			entryFrame = new GXAEntryFrame(scNVManager, this);

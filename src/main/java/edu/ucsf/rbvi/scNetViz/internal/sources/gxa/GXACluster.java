@@ -1,44 +1,35 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.gxa;
 
 import java.io.File;
-import java.io.InputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableModel;
 
 import org.json.simple.JSONObject;
 
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClients;
-import org.apache.http.util.EntityUtils;
 import org.apache.log4j.Logger;
 
 import org.cytoscape.application.CyUserLog;
 import org.cytoscape.work.TaskMonitor;
 
 import edu.ucsf.rbvi.scNetViz.internal.api.AbstractCategory;
-import edu.ucsf.rbvi.scNetViz.internal.api.Category;
 import edu.ucsf.rbvi.scNetViz.internal.api.Experiment;
-import edu.ucsf.rbvi.scNetViz.internal.api.IntegerMatrix;
-import edu.ucsf.rbvi.scNetViz.internal.api.DoubleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.IntegerMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Matrix;
 import edu.ucsf.rbvi.scNetViz.internal.api.Source;
 import edu.ucsf.rbvi.scNetViz.internal.model.ScNVManager;
-import edu.ucsf.rbvi.scNetViz.internal.model.SimpleMatrix;
 import edu.ucsf.rbvi.scNetViz.internal.utils.CSVReader;
-import edu.ucsf.rbvi.scNetViz.internal.utils.CSVWriter;
 import edu.ucsf.rbvi.scNetViz.internal.view.SortableTableModel;
 
+/**
+ * The clusters computed by the Expression Atlas for an experiment.  Each row
+ * is one clustering (for a different k) and each column is a cell; the value is
+ * the cell's cluster number.  The clustering for the k the Atlas suggests is selected initially.
+ */
 public class GXACluster extends AbstractCategory implements IntegerMatrix {
 	public static String GXA_CLUSTER_URI = "https://www.ebi.ac.uk/gxa/sc/experiment/%s/download?fileType=cluster";
 
@@ -72,14 +63,14 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 	public GXACluster(final ScNVManager scManager, final GXAExperiment experiment) {
 		super(scManager, experiment, "Cluster", 0, 0);
 		super.hdrCols = 2;
-    super.hdrRows = 0;
+		super.hdrRows = 0;
 
 		logger = Logger.getLogger(CyUserLog.NAME);
 		source = scManager.getSource("GXA");
 	}
 
 	@Override
-	public int getDefaultRow() { 
+	public int getDefaultRow() {
 		return defaultRow;
 	}
 
@@ -87,7 +78,7 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 	public String toString() { return "Cluster";}
 
 	@Override
-	public String toJSON() { 
+	public String toJSON() {
 		StringBuilder builder = new StringBuilder();
 		builder.append("{");
 		builder.append("\"name\": \""+toString()+"\",");
@@ -136,13 +127,13 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 	public int[][] getIntegerMatrix(int missing) { return clusters; }
 
 	@Override
-	public int[][] getIntegerMatrix(int missing, boolean transpose, boolean excludeControls) { 
+	public int[][] getIntegerMatrix(int missing, boolean transpose, boolean excludeControls) {
 		// We don't have controls, so just ignore it
 		return getIntegerMatrix(missing, transpose);
 	}
 
 	@Override
-	public int[][] getIntegerMatrix(int missing, boolean transpose) { 
+	public int[][] getIntegerMatrix(int missing, boolean transpose) {
 		if (transpose && transposed)
 			transpose = false;
 		else
@@ -205,6 +196,10 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		return;
 	}
 
+	/**
+	 * @param k the number of clusters
+	 * @return the row that holds the clustering with k clusters, or -1
+	 */
 	public int getRowForK(int k) {
 		for (int row = 0; row < nRows; row++) {
 			if ((Integer)getValue(row, 0) == k)
@@ -213,7 +208,10 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		return -1;
 	}
 
-	public static GXACluster readCluster(ScNVManager scManager, GXAExperiment experiment, File file, 
+	/**
+	 * Read the clusters from a file saved in a session.
+	 */
+	public static GXACluster readCluster(ScNVManager scManager, GXAExperiment experiment, File file,
 	                                     JSONObject jsonCategory) throws IOException {
 		List<String[]> input = CSVReader.readCSV(null, file);
 		if (input == null || input.size() < 2) return null;
@@ -226,7 +224,10 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		return cluster;
 	}
 
-	public static GXACluster fetchCluster(ScNVManager scManager, String accession, 
+	/**
+	 * Download the clusters for an experiment.
+	 */
+	public static GXACluster fetchCluster(ScNVManager scManager, String accession,
 	                                      GXAExperiment experiment, TaskMonitor monitor) {
 		// Get the URI
 		List<String[]> input = CSVReader.readCSVFromHTTP(monitor, GXA_CLUSTER_URI, accession);
@@ -235,7 +236,7 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		return getClusterFromCSV(scManager, experiment, input, monitor);
 	}
 
-	private static GXACluster getClusterFromCSV(ScNVManager scManager, GXAExperiment experiment, 
+	private static GXACluster getClusterFromCSV(ScNVManager scManager, GXAExperiment experiment,
 	                                            List<String[]> input, TaskMonitor monitor) {
 		int nclusters = input.size();
 		int ncolumns = input.get(0).length;
@@ -245,37 +246,28 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		gxaCluster.nCols = ncolumns;
 		gxaCluster.nRows = nclusters;
 
-		// System.out.println("ncolumns = "+ncolumns+", ncluster = "+nclusters);
 		gxaCluster.clusters = new int[ncolumns][nclusters];
 		boolean first = true;
 
 		int clustering = 0;
-    gxaCluster.setColKey(0);
-    gxaCluster.setRowKey(0);
+		gxaCluster.setColKey(0);
+		gxaCluster.setRowKey(0);
 		for (String[] line: input) {
 			if (first) {
 				first = false;
-				// System.out.println("Column header line has: "+line.length+" columns");
 				gxaCluster.setColLabels(line, 0);
-				// gxaCluster.headers = line;
 				continue;
 			}
-			// System.out.println("Input:");
-			// for (String l: line) { System.out.print(l+","); }
-			// System.out.println();
 			int thisK = Integer.parseInt(line[1]);
 
-      gxaCluster.setRowLabel(line[1], clustering, 0);
+			gxaCluster.setRowLabel(line[1], clustering, 0);
 			if (line[0].equalsIgnoreCase("TRUE")) {
 				gxaCluster.suggestedK = thisK;
 				gxaCluster.selectedRow = clustering;
-        gxaCluster.setRowLabel("True", clustering, 1);
+				gxaCluster.setRowLabel("True", clustering, 1);
 			} else {
-        gxaCluster.setRowLabel("False", clustering, 1);
-      }
-
-			// System.out.println("line.length = "+line.length);
-			// System.out.println("thisK = "+thisK);
+				gxaCluster.setRowLabel("False", clustering, 1);
+			}
 
 			gxaCluster.clusters[0][clustering] = thisK;
 			for (int i = 2; i < line.length; i++) {
@@ -291,7 +283,7 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		}
 
 		gxaCluster.source = experiment.getSource();
-		
+
 		return gxaCluster;
 	}
 
@@ -303,10 +295,13 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 
 	@Override
 	public Object getValue(int row, int col) {
-    // Note that we skip over the K value
+		// Note that we skip over the K value
 		return clusters[col+1][row];
 	}
 
+	/**
+	 * Table model for showing the clusters.
+	 */
 	public class GXAClusterTableModel extends SortableTableModel {
 		final GXACluster cluster;
 		final Experiment experiment;
@@ -315,8 +310,6 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 			super(cluster.getHeaderCols());
 			this.cluster = cluster;
 			this.experiment = cluster.experiment;
-			// System.out.println("ncols = "+cluster.nCols+", nrows = "+cluster.nRows);
-			// System.out.println("clusters.length = "+cluster.clusters.length);
 			hdrCols = 2;
 		}
 
@@ -327,27 +320,27 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 		public int getSelectedRow() { return cluster.getSelectedRow(); }
 
 		@Override
-		public void setSelectedRow(int selectedRow) { 
-			cluster.setSelectedRow(selectedRow); 
+		public void setSelectedRow(int selectedRow) {
+			cluster.setSelectedRow(selectedRow);
 		}
 
 		@Override
 		public String getColumnName(int column) {
-      switch (column) {
-        case 0:
-          return cluster.getColumnLabel(1);
-        case 1:
-          return cluster.getColumnLabel(0);
-        default:
+			switch (column) {
+				case 0:
+					return cluster.getColumnLabel(1);
+				case 1:
+					return cluster.getColumnLabel(0);
+				default:
 			    if (columnIndex != null)
-				    return cluster.getColumnLabel(columnIndex[column]);
-			    else
-				    return cluster.getColumnLabel(column);
-      }
+						return cluster.getColumnLabel(columnIndex[column]);
+					else
+						return cluster.getColumnLabel(column);
+			}
 		}
 
 		@Override
-		public int getRowCount() { 
+		public int getRowCount() {
 			return cluster.getNRows();
 		}
 
@@ -371,14 +364,11 @@ public class GXACluster extends AbstractCategory implements IntegerMatrix {
 
 		@Override
 		public Object getValueAt(int row, int column) {
-			// System.out.println("getValueAt: "+row+","+column);
 			switch (column) {
 				case 0:
-          return cluster.getRowLabel(row, 0);
+					return cluster.getRowLabel(row, 0);
 				case 1:
-          return cluster.getRowLabel(row, 1);
-					// int thisK = (Integer) getValueAt(row, 0);
-					// return (thisK) == suggestedK ? "True" : "False";
+					return cluster.getRowLabel(row, 1);
 				default:
 					int value;
 					if (columnIndex != null)
