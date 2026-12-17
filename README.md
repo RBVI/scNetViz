@@ -202,6 +202,10 @@ the `Source` named in it (`loadExperimentFromSession`,
 [jHDF](https://jhdf.io) (MIT license) reads the HDF5 files. It is pure Java, so
 the app doesn't need native libraries for each platform.
 
+The CELLxGENE toolbar icon is drawn from the logo in the
+[CELLxGENE portal's code](https://github.com/chanzuckerberg/single-cell-data-portal)
+(MIT license).
+
 ## License
 
 See [LICENSE](LICENSE).
