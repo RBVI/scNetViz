@@ -1,8 +1,11 @@
 package edu.ucsf.rbvi.scNetViz.internal.sources.gxa;
 
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,10 +132,11 @@ public class GXAExperiment implements Experiment {
 	}
 
 	/**
-	 * Download the expression matrix and register the experiment with the manager.
-	 * Large matrices are read twice: once to size the arrays, then for the data.
+	 * Get the expression matrix, from an earlier download if we have one, and
+	 * register the experiment with the manager.
 	 *
 	 * @param monitor monitor to report progress to
+	 * @throws RuntimeException if the matrix can't be downloaded
 	 */
 	public void fetchMTX (final TaskMonitor monitor) {
 		// Get the URI
@@ -141,80 +145,100 @@ public class GXAExperiment implements Experiment {
 		// IMPORTANT!  We need to do a gc here to avoid any pauses later
 		Runtime.getRuntime().gc();
 
-		// See how many cells we have.  For really large matrices, we want to "peak" first and
-		// preallocate our arrays.
-		int assays = ((Long)gxaMetadata.get(GXAMetadata.ASSAYS)).intValue();
-
-		if (assays > 40000) {
-			fetchAccession(monitor, fetchString, true);
-		}
-
-		fetchAccession(monitor, fetchString, false);
+		GXACache cache = new GXACache(scNVManager, gxaMetadata);
+		if (!readCached(monitor, cache))
+			fetchAccession(monitor, fetchString, cache);
 
 		scNVManager.addExperiment(accession, this);
 
-		// Start uploading the matrix for the remote calculations
-		uploadMatrix();
+		// Start uploading the matrix for the remote calculations.  We send our copy
+		// because EBI refuses downloads from the service itself.
+		mtx.uploadInBackground(this, true);
 	}
 
-	private void fetchAccession(TaskMonitor monitor, String fetchString, boolean peak) {
-		try {
-			CloseableHttpClient httpclient = HttpClients.createDefault();
-			RequestConfig config = RequestConfig.custom()
-							.setSocketTimeout(60*1000)
-							.build();
-			HttpGet httpGet = new HttpGet(fetchString);
-			httpGet.setConfig(config);
-			CloseableHttpResponse response1 = httpclient.execute(httpGet);
-			if (response1.getStatusLine().getStatusCode() != 200) {
-				return;
-			}
-			HttpEntity entity1 = response1.getEntity();
+	/**
+	 * Read the matrix from an earlier download.
+	 *
+	 * @return false if there isn't one, or it can't be read
+	 */
+	private boolean readCached(TaskMonitor monitor, GXACache cache) {
+		File file = cache.get();
+		if (file == null) return false;
+		setStatus(monitor, "Reading saved copy of "+accession);
+		try (InputStream stream = new BufferedInputStream(new FileInputStream(file))) {
+			readZip(monitor, stream);
+			return true;
+		} catch (Exception e) {
+			logger.warn("Unable to read saved copy of "+accession+", downloading it again: "+e.toString());
+			cache.remove();
+			clearMatrix();
+			return false;
+		}
+	}
 
-			try {
-				ZipInputStream zipStream = new ZipInputStream(entity1.getContent());
+	private void fetchAccession(TaskMonitor monitor, String fetchString, GXACache cache) {
+		setStatus(monitor, "Downloading "+accession+" from EBI");
+		RequestConfig config = RequestConfig.custom()
+						.setSocketTimeout(60*1000)
+						.build();
+		HttpGet httpGet = new HttpGet(fetchString);
+		httpGet.setConfig(config);
+		try (CloseableHttpClient httpclient = HttpClients.createDefault();
+		     CloseableHttpResponse response1 = httpclient.execute(httpGet)) {
+			if (response1.getStatusLine().getStatusCode() != 200)
+				throw new IOException("got "+response1.getStatusLine().getStatusCode()+" code from server");
 
-				ZipEntry entry;
-				while ((entry = zipStream.getNextEntry()) != null) {
-					String name = entry.getName();
-
-					if (peak) {
-						// Use peak to pre-allocate all of the necessary memory
-						if (name.endsWith(".mtx")) {
-							mtx = new MatrixMarket(scNVManager, null, null);
-							mtx.peak(monitor, zipStream, name);
-							zipStream.closeEntry();
-							zipStream.close();
-							return;
-						} else {
-							continue;
-						}
-					}
-
-					if (name.endsWith(".mtx_cols")) {
-						colTable = CSVReader.readCSV(monitor, zipStream, name);
-						if (mtx != null)
-							mtx.setColumnTable(colTable,0);
-					} else if (name.endsWith(".mtx_rows")) {
-						rowTable = CSVReader.readCSV(monitor, zipStream, name);
-						if (mtx != null)
-							mtx.setRowTable(rowTable, 0);
-					} else if (name.endsWith(".mtx")) {
-						if (mtx == null)
-							mtx = new MatrixMarket(scNVManager, null, null);
-						mtx.setRowTable(rowTable);
-						mtx.setColumnTable(colTable);
-						mtx.readMTX(monitor, zipStream, name);
-					}
-					zipStream.closeEntry();
+			try (GXACache.Download download = cache.record(response1.getEntity().getContent())) {
+				try {
+					readZip(monitor, download);
+				} catch (Exception e) {
+					httpGet.abort(); // Otherwise, close() would read the rest of the download
+					throw e;
 				}
-				zipStream.close();
-			} catch (Exception e) {
-				e.printStackTrace();
-			} finally {
-				response1.close();
+				download.save();
 			}
-		} catch (Exception e) {}
+		} catch (Exception e) {
+			// Don't leave part of a matrix behind
+			clearMatrix();
+			throw new RuntimeException("Unable to download "+accession+" from EBI: "+e.getMessage(), e);
+		}
+	}
+
+	private void readZip(TaskMonitor monitor, InputStream stream) throws IOException {
+		// Not closed here: closing it would also close the stream we were given
+		ZipInputStream zipStream = new ZipInputStream(stream);
+		ZipEntry entry;
+		while ((entry = zipStream.getNextEntry()) != null) {
+			String name = entry.getName();
+
+			if (name.endsWith(".mtx_cols")) {
+				colTable = CSVReader.readCSV(monitor, zipStream, name);
+				if (mtx != null)
+					mtx.setColumnTable(colTable,0);
+			} else if (name.endsWith(".mtx_rows")) {
+				rowTable = CSVReader.readCSV(monitor, zipStream, name);
+				if (mtx != null)
+					mtx.setRowTable(rowTable, 0);
+			} else if (name.endsWith(".mtx")) {
+				mtx = new MatrixMarket(scNVManager, null, null);
+				mtx.setRowTable(rowTable);
+				mtx.setColumnTable(colTable);
+				mtx.readMTX(monitor, zipStream, name);
+			}
+			zipStream.closeEntry();
+		}
+		if (mtx == null || rowTable == null || colTable == null)
+			throw new IOException("matrix, row, or column file missing");
+	}
+
+	private void clearMatrix() {
+		mtx = null;
+		rowTable = null;
+		colTable = null;
+	}
+
+	private static void setStatus(TaskMonitor monitor, String message) {
+		if (monitor != null) monitor.setStatusMessage(message);
 	}
 
 	/**
@@ -226,16 +250,6 @@ public class GXAExperiment implements Experiment {
 		categories.set(0,GXACluster.fetchCluster(scNVManager, accession, this, monitor));
 
 		// Sanity check
-	}
-
-	/**
-	 * Upload the matrix to the scNetViz web service in the background.  We send our
-	 * copy because EBI refuses downloads from the service itself.
-	 */
-	private void uploadMatrix() {
-		final MatrixMarket matrix = mtx;
-		if (matrix != null)
-			new Thread(() -> matrix.upload(this, true, null)).start();
 	}
 
 	public void fetchClusters () {

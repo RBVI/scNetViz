@@ -188,8 +188,7 @@ public class FileExperiment implements Experiment {
 		scNVManager.addExperiment(accession, this);
 
 		// Start uploading the matrix for the remote calculations
-		final MatrixMarket matrix = mtx;
-		new Thread(() -> matrix.upload(this, false, null)).start();
+		mtx.uploadInBackground(this, false);
 
 		System.out.println("mtx has "+mtx.getNRows()+" rows and "+mtx.getNCols()+" columns");
 	}

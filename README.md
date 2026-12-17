@@ -68,7 +68,7 @@ in the background (`Species.loadSpecies`).
 
 * `sources/gxa`: the Single Cell Expression Atlas. `GXASource` fetches the list
   of experiments as JSON and shows them in `GXAEntryFrame`. `GXAExperiment`
-  downloads the normalized matrix plus the Atlas clusters (`GXACluster`) and
+  downloads the normalized matrix (keeping a copy for 30 days, see `GXACache`) plus the Atlas clusters (`GXACluster`) and
   experimental design (`GXADesign`).
 * `sources/file`: local files. `FileExperiment` reads a matrix and its label
   files from a directory, zip, or (gzipped) tar file; `FileCategory` reads a
@@ -117,7 +117,7 @@ Remote calculations go through `HTTPUtils.getWebServicesURL()`, which builds
 URLs of the form `https://webservices.rbvi.ucsf.edu/scnetviz/api/v2/<command>/<source>/<accession>`.
 Before each calculation `HTTPUtils.uploadMatrix` makes sure the service has the
 matrix (`save`); the upload is started in the background when an experiment is
-loaded. Atlas matrices are uploaded by the app too, because EBI refuses downloads
+loaded, unless the matrix is large. Atlas matrices are uploaded by the app too, because EBI refuses downloads
 from the service.
 The service itself is in `webservice/scnetviz_v2` (a Falcon app using
 scanpy), with routes for `umap`, `tsne`, `drawgraph`, `louvain`, `leiden`,

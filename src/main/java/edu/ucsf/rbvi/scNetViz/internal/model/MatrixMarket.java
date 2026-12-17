@@ -167,6 +167,15 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	private List<String[]> colTable;
 	private BitSet controls;
 
+	/**
+	 * Matrices with more values than this take minutes to upload, so we wait until
+	 * a remote calculation needs them.
+	 */
+	private static final long MAX_BACKGROUND_UPLOAD = 10_000_000;
+
+	/** How many values to read between progress updates */
+	private static final int PROGRESS_INTERVAL = 1_000_000;
+
 	private boolean uploaded = false;
 
 	public MatrixMarket(final ScNVManager manager) {
@@ -273,6 +282,19 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 	}
 
 	/**
+	 * Start uploading the matrix in the background, so that it is ready when a
+	 * remote calculation needs it.  Does nothing for large matrices.
+	 *
+	 * @param exp the experiment this matrix belongs to
+	 * @param checkServer see {@link #upload}
+	 */
+	public void uploadInBackground(Experiment exp, boolean checkServer) {
+		long values = format == MTXFORMAT.COORDINATE ? nonZeros : (long)nRows*nCols;
+		if (values <= MAX_BACKGROUND_UPLOAD)
+			new Thread(() -> upload(exp, checkServer, null)).start();
+	}
+
+	/**
 	 * Set the table of row (gene) labels and derive the row labels from it.
 	 *
 	 * @param rowTable the table read from the .mtx_rows file
@@ -311,40 +333,6 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 				colLabels = getLabels(colTable, columnKey, hdrRows, hdrRows, 0);
 			}
 		}
-	}
-
-	/**
-	 * Read just the header and dimensions of a Matrix Market file.  "peak" allows
-	 * us to pre-allocate all of the necessary memory before reading the data.
-	 *
-	 * @param taskMonitor monitor to report progress to
-	 * @param stream the input
-	 * @param mmInputName name of the input, for messages
-	 * @throws IOException if the input can't be read
-	 */
-	public void peak(TaskMonitor taskMonitor, InputStream stream, String mmInputName) throws FileNotFoundException, IOException {
-		BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
-		String[] dims = getDims(reader);
-
-		if (format == MTXFORMAT.ARRAY) {
-			if (type == MTXTYPE.REAL) {
-				doubleMatrix = new double[nRows][nCols];
-			} else if (type == MTXTYPE.INTEGER) {
-				intMatrix = new int[nRows][nCols];
-			}
-		} else if (format == MTXFORMAT.COORDINATE) {
-			nonZeros = Integer.parseInt(dims[2]);
-			colIndex = new int[nCols+1];
-			Arrays.fill(colIndex, -1);
-			colIndex[nCols] = nonZeros; // Point to the end
-			if (type == MTXTYPE.INTEGER) {
-				intMatrix = new int[nonZeros][3];
-			} else if (type == MTXTYPE.REAL) {
-				intMatrix = new int[nonZeros][2];
-				doubleArray = new double[nonZeros];
-			}
-		}
-		Runtime.getRuntime().gc(); // Get this done before we try the actual reads
 	}
 
 	/**
@@ -411,6 +399,11 @@ public class MatrixMarket extends SimpleMatrix implements DoubleMatrix, IntegerM
 			}
 
 			for (int index = 0; index < nonZeros; index++) {
+				if (taskMonitor != null && index % PROGRESS_INTERVAL == 0 && nonZeros > PROGRESS_INTERVAL) {
+					taskMonitor.setProgress((double)index/nonZeros);
+					taskMonitor.setStatusMessage(String.format("Reading matrix: %d of %d million values",
+					                                           index/1_000_000, nonZeros/1_000_000));
+				}
 				try {
 					if (invert) {
 						readCoordinateLine(nonZeros-index-1, reader);
