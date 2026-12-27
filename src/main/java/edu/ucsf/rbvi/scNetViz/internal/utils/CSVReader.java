@@ -164,6 +164,7 @@ public class CSVReader {
 	/**
 	 * Split a line on the current delimiter.  If no delimiter has been chosen yet,
 	 * try tab and then comma, and keep the first one that splits the line.
+	 * Fields can be in quotes, which are removed, and those can contain the delimiter.
 	 *
 	 * @param input the line to split
 	 * @return the fields
@@ -171,13 +172,13 @@ public class CSVReader {
 	public static String[] smartSplit(String input) {
 		String[] splitString;
 		if (delimiter != null)
-			splitString = input.split(delimiter, -1);
+			splitString = split(input, delimiter);
 		else {
 			delimiter = "\t";
-			splitString = input.split(delimiter, -1);
+			splitString = split(input, delimiter);
 			if (splitString.length == 1) {
 				delimiter = ",";
-				splitString = input.split(delimiter, -1);
+				splitString = split(input, delimiter);
 				if (splitString.length == 1) {
 					delimiter = null;
 					return splitString;
@@ -185,6 +186,33 @@ public class CSVReader {
 			}
 		}
 		return splitString;
+	}
+
+	private static String[] split(String input, String delimiter) {
+		List<String> fields = new ArrayList<>();
+		int start = 0;
+		while (true) {
+			int quote = findClosingQuote(input, start, delimiter);
+			int end = quote < 0 ? input.indexOf(delimiter, start) : quote+1;
+			if (end < 0) end = input.length();
+			if (quote < 0)
+				fields.add(input.substring(start, end));
+			else
+				fields.add(input.substring(start+1, quote).replace("\"\"", "\""));
+			if (end == input.length()) return fields.toArray(new String[0]);
+			start = end+delimiter.length();
+		}
+	}
+
+	/** @return where the field's closing quote is, or -1 if the whole field isn't in quotes */
+	private static int findClosingQuote(String input, int start, String delimiter) {
+		if (!input.startsWith("\"", start)) return -1;
+		int quote = input.indexOf('"', start+1);
+		// Quotes in the text are doubled
+		while (quote >= 0 && input.startsWith("\"", quote+1))
+			quote = input.indexOf('"', quote+2);
+		if (quote < 0 || (quote+1 < input.length() && !input.startsWith(delimiter, quote+1))) return -1;
+		return quote;
 	}
 
 }
