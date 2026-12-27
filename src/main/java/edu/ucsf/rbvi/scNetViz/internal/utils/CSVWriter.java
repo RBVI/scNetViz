@@ -112,7 +112,7 @@ public class CSVWriter {
 	private static String quote(String str, String delimiter) {
 		if (delimiter.equals("\t"))
 			return str;
-		return "\""+str+"\"";
+		return "\""+str.replace("\"", "\"\"")+"\"";
 	}
 
 	private static void writeStringRow(BufferedWriter output, String[] rowLabel,
